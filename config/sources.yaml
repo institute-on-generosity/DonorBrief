@@ -121,6 +121,28 @@ sources:
     type: rss
     url: https://news.google.com/rss/search?q=philanthropy+OR+philanthropist+when:7d&hl=en-US&gl=US&ceid=US:en
 
+  # Major press on donors and billionaire giving (suggested by Kate, Nov 25 2026 feedback session).
+  # Keywords drop the business stories Google matches only loosely (headlines only, so they're broad).
+  - id: gnews_nyt
+    name: Google News
+    type: rss
+    url: https://news.google.com/rss/search?q=%28philanthropy+OR+philanthropist+OR+philanthropic+OR+%22charitable+giving%22+OR+%22donor-advised%22+OR+%22Giving+Pledge%22+OR+%22gives+away%22+OR+%22donates%22%29+site%3Anytimes.com+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen
+    note: The New York Times on giving and philanthropists (including Teddy Schleifer's coverage of the very wealthy). No keyword filter, since NYT headlines rarely use giving words; triage screens it.
+
+  - id: gnews_fortune
+    name: Google News
+    type: rss
+    url: https://news.google.com/rss/search?q=%28philanthropy+OR+philanthropist+OR+philanthropic+OR+%22charitable+giving%22+OR+%22donor-advised%22+OR+%22Giving+Pledge%22+OR+%22gives+away%22+OR+%22donates%22%29+site%3Afortune.com+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen
+    keywords: [philanthrop, donat, donor, charit, giving, give away, gives away, gave away, pledge, foundation, endow, nonprofit, non-profit, gift, billionaire]
+    note: Fortune on billionaire giving, foundations, and donors.
+
+  - id: gnews_business_press
+    name: Google News
+    type: rss
+    url: https://news.google.com/rss/search?q=%28philanthropy+OR+philanthropist+OR+philanthropic+OR+%22charitable+giving%22+OR+%22donor-advised%22+OR+%22Giving+Pledge%22+OR+%22gives+away%22+OR+%22donates%22%29+%28site%3Awsj.com+OR+site%3Abloomberg.com+OR+site%3Aforbes.com+OR+site%3Awashingtonpost.com%29+when%3A7d&hl=en-US&gl=US&ceid=US%3Aen
+    keywords: [philanthrop, donat, donor, charit, giving, give away, gives away, gave away, pledge, foundation, endow, nonprofit, non-profit, gift, billionaire]
+    note: Wall Street Journal, Bloomberg, Forbes, and Washington Post on giving and philanthropists.
+
   - id: iog_youtube
     name: Institute on Generosity
     type: rss

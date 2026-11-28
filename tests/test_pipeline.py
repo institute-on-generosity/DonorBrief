@@ -209,10 +209,11 @@ def test_brief_layout_takeaways_then_trends_then_news(tmp_path):
     assert (r["trends"][0]["stories"], r["trends"][0]["weeks"]) == (3, 2)
     main.write_outputs(tmp_path, b, r, [])
     html = (tmp_path / "brief.html").read_text()
-    assert html.index("Key takeaways") < html.index("s building") < html.index("The news")
-    assert "Takeaway 2" in html and "Second?." not in html and "Invented" not in html
+    assert html.index("What to know this week") < html.index("The news") < html.index("Looking ahead") < html.index("s building")
+    assert html.index("/donorbrief:news") < html.index("Looking ahead")   # the archive sync only reads the news
+    assert "Takeaway" not in html and "Key takeaways" not in html and "Second?." not in html and "Invented" not in html
     md = (tmp_path / "brief.md").read_text()
-    assert md.index("## Key takeaways") < md.index("## What's building") < md.index("# The news")
+    assert md.index("## What to know this week") < md.index("# The news") < md.index("## Looking ahead: what's building")
 
 
 def test_stories_from_earlier_briefs_only_return_inside_trends(tmp_path, monkeypatch):
@@ -338,7 +339,7 @@ def test_compose_shows_earlier_weeks_to_the_editor():
         {"id": "old2", "title": "Low score", "url": "u", "source": "S", "section": "sector", "summary": "x", "relevance": 4, "in_brief": False}]}]
     llm.compose(Fake(), "m", [(i, a)], [], "October 12, 2026", past)
     assert "Ran before" in seen["prompt"] and "already_in_a_previous_brief" in seen["prompt"] and "Low score" not in seen["prompt"]
-    assert "Key takeaways" in seen["system"] and "Trends to watch" in seen["system"]
+    assert "What to know this week" in seen["system"] and "Looking ahead" in seen["system"]
     assert "nonpartisan" in seen["system"] and "don't take sides" in seen["system"]
     assert "One idea per sentence" in seen["system"] and "At most two numbers" in seen["system"]
 

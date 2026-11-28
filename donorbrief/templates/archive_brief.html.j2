@@ -41,7 +41,6 @@
 .takeaways .lead { font-size: 17px; line-height: 1.35; font-weight: 700; }
 .takeaways .detail { margin: 4px 0 0; font-size: 15.5px; }
 .takeaways .refs { margin: 4px 0 0; font-size: 12.5px; font-weight: 700; display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.chip { display: inline-block; background: var(--blue); color: var(--black); font-family: var(--font-body); font-size: 9.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
 .lead-story { padding: 16px 0 2px; scroll-margin-top: 16px; }
 .lead-story h3 { font-size: 21px; line-height: 1.28; margin: 4px 0 4px; }
 .lead-story h3 a { color: var(--black); }
@@ -64,7 +63,6 @@
 {%- set trends = brief.trends or [] -%}
 {%- set legacy = not takeaways -%}
 {%- macro text(e) %}{% if e.body_parts %}{{ e.body_parts[0] }}<a class="inline-src" href="{{ e.url }}">{{ e.body_parts[1] }}</a>{{ e.body_parts[2] }}{% else %}{{ e.body }} <a class="src" href="{{ e.url }}">{{ e.source }}&nbsp;&rarr;</a>{% endif %}{% endmacro -%}
-{%- macro chips(e) %}{% for n in e.takeaways or [] %}<span class="chip">Takeaway {{ n }}</span>{% endfor %}{% endmacro -%}
 <section class="hero">
   <div class="wrap">
     <span class="tag">Week of {{ brief.week_of }}</span>
@@ -75,9 +73,9 @@
   {% if legacy %}<p class="intro">{{ brief.intro }}</p>{% endif %}
 
   {% if takeaways %}
-  <section class="takeaways" aria-label="Key takeaways">
-    <div class="eyebrow">Key takeaways</div>
-    <div class="sub">The week in 30 seconds. The stories behind each point are below.</div>
+  <section class="takeaways" aria-label="What to know this week">
+    <div class="eyebrow">What to know this week</div>
+    <div class="sub">The points most likely to come up in your conversations this week. The full stories are in the news below.</div>
     <ol>
       {% for t in takeaways %}
       <li>
@@ -91,22 +89,6 @@
       {% endfor %}
     </ol>
   </section>
-  {% endif %}
-
-  {% if trends %}
-  <header class="cat" id="trends">
-    <div class="eyebrow">{{ trends|length }} {{ "trend" if trends|length == 1 else "trends" }} across recent weeks</div>
-    <h2>What's building</h2>
-    <p>Patterns that keep showing up, week after week.</p>
-  </header>
-  {% for t in trends %}
-  <section class="trend" id="trend-{{ loop.index }}">
-    <div class="eyebrow">{{ t.stories }} stories over {{ t.weeks }} weeks</div>
-    <h3>{{ t.title }}</h3>
-    <p>{{ t.body }}</p>
-    <ul>{% for s in t.evidence %}<li><a href="{{ s.url }}">{{ s.title }}</a> <span>&middot; {{ s.source }}</span></li>{% endfor %}</ul>
-  </section>
-  {% endfor %}
   {% endif %}
 
   {% if brief.sections %}
@@ -138,7 +120,6 @@
     {% for e in section.entries %}
     {% if e.takeaways %}
     <article class="lead-story" id="{{ e.anchor }}">
-      {{ chips(e) }}
       <h3><a href="{{ e.url }}">{{ e.headline }}</a></h3>
       <p>{{ text(e) }}</p>
       {% if e.why_it_matters %}<p class="why"><strong>Why it matters:</strong> {{ e.why_it_matters }}</p>{% endif %}
@@ -150,6 +131,22 @@
   </div>
   {% endfor %}
   {% endif %}
+  {% endif %}
+
+  {% if trends %}
+  <header class="cat" id="trends">
+    <div class="eyebrow">Looking ahead &middot; {{ trends|length }} {{ "trend" if trends|length == 1 else "trends" }} across recent weeks</div>
+    <h2>What's building</h2>
+    <p>Patterns that keep showing up, week after week: where the conversation is heading.</p>
+  </header>
+  {% for t in trends %}
+  <section class="trend" id="trend-{{ loop.index }}">
+    <div class="eyebrow">{{ t.stories }} stories over {{ t.weeks }} weeks</div>
+    <h3>{{ t.title }}</h3>
+    <p>{{ t.body }}</p>
+    <ul>{% for s in t.evidence %}<li><a href="{{ s.url }}">{{ s.title }}</a> <span>&middot; {{ s.source }}</span></li>{% endfor %}</ul>
+  </section>
+  {% endfor %}
   {% endif %}
 
   <nav class="pager" aria-label="More briefs">

@@ -215,31 +215,30 @@ def write_outputs(out_dir: Path, brief: llm.Brief, rendered: dict, failed) -> No
 def to_markdown(r: dict, failed=()) -> str:
     md = [f"# {r['subject']}", f"_Week of {r['week_of']}_", ""]
     if r["takeaways"]:
-        md += ["## Key takeaways", ""]
+        md += ["## What to know this week", ""]
         for t in r["takeaways"]:
             refs = ", ".join(f"[{s['source']}]({s['url']})" for s in t["stories"])
             lead = t["lead"] if t["lead"][-1:] in ".?!" else t["lead"] + "."
             md += [f"{t['n']}. **{lead}** {t['detail']} ({refs})"]
         md += [""]
-    if r["trends"]:
-        md += ["## What's building", ""]
-        for t in r["trends"]:
-            md += [f"**{t['title']}** _({t['stories']} stories over {t['weeks']} weeks)_  ", t["body"], ""]
-            md += [f"- [{s['title']}]({s['url']}) _({s['source']}, week of {s['week']})_" for s in t["evidence"]] + [""]
     if r["sections"]:
         md += ["---", "", "# The news", ""]
     for sec in r["sections"]:
         md += [f"## {sec['title']}", ""]
         for e in sec["entries"]:
-            tags = "".join(f"[Takeaway {n}] " for n in e["takeaways"])
             if e.get("body_parts"):
                 pre, name, post = e["body_parts"]
                 text = f"{pre}[{name}]({e['url']}){post}"
             else:
                 text = f"{e['body']} _([{e['source']}]({e['url']}))_"
             why = f" _Why it matters:_ {e['why_it_matters']}" if e.get("why_it_matters") else ""
-            md += [f"- {tags}**{e['headline']}** {text}{why}"]
+            md += [f"- **{e['headline']}** {text}{why}"]
         md += [""]
+    if r["trends"]:
+        md += ["---", "", "## Looking ahead: what's building", ""]
+        for t in r["trends"]:
+            md += [f"**{t['title']}** _({t['stories']} stories over {t['weeks']} weeks)_  ", t["body"], ""]
+            md += [f"- [{s['title']}]({s['url']}) _({s['source']}, week of {s['week']})_" for s in t["evidence"]] + [""]
     if failed:
         md += ["---", "**Sources that failed this week (not shown to readers):**"]
         md += [f"- {f.source_id}: {f.error}" for f in failed]

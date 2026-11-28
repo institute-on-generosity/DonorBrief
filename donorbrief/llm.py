@@ -51,7 +51,7 @@ class BriefSection(BaseModel):
 
 class Takeaway(BaseModel):
     lead: str = Field(description="The point in one short, bold-able line, under 90 characters. A claim, not a topic.")
-    detail: str = Field(description="One sentence on why it matters to IoG's readers.")
+    detail: str = Field(description="One sentence on what it means for the conversations IoG's readers are likely to have this week.")
     item_ids: list[str] = Field(description="Ids of this week's news entries that back this takeaway (1-3).")
 
 
@@ -63,7 +63,7 @@ class Trend(BaseModel):
 
 class Brief(BaseModel):
     subject: str = Field(description="Email subject line, under 60 characters. Don't include the name DonorBrief; it is added in front automatically.")
-    takeaways: list[Takeaway] = Field(description="3-5 key takeaways from this week, most important first.")
+    takeaways: list[Takeaway] = Field(description="3-5 points for 'What to know this week', most important first.")
     trends: list[Trend] = Field(description="0-3 patterns building across weeks.")
     sections: list[BriefSection] = Field(description="All of this week's news worth knowing, grouped by section.")
 
@@ -181,16 +181,18 @@ def compose(provider, model: str, picked: list[tuple[Item, ItemAssessment]], sec
         "Use only facts from the items provided, "
         "and cite the id of the item each entry or trend is based on. Merge items that cover the same story "
         "into one entry citing the best source.\n\n"
-        "The brief has two halves. The top half gives busy readers the point in 30 seconds; the bottom "
-        "half is the news, for anyone who wants detail.\n"
-        "1. Key takeaways: 3-5 numbered takeaways, most important first. Each is a short bold claim (what "
-        "changed or what it means, not a topic label) plus one sentence on why it matters to IoG's readers, "
-        "backed by 1-3 ids of this week's news entries. A takeaway can connect several stories.\n"
-        "2. Trends to watch: 0-3 patterns that are building across weeks, a theme that shows up in several "
+        "Readers open the brief on Monday morning to prepare for the week ahead: what changed, and what "
+        "donors, funders, colleagues, and the press are likely to bring up with them. The email runs in this "
+        "order: what to know this week first, then the news, then the trends at the end.\n"
+        "1. What to know this week (the takeaways field): 3-5 numbered points, most important first. Each is "
+        "a short bold claim (what changed or what it means, not a topic label) plus one sentence on what it "
+        "means for the conversations readers are likely to have this week, backed by 1-3 ids of this "
+        "week's news entries. A point can connect several stories.\n"
+        "2. Trends (shown last, under 'Looking ahead'): 0-3 patterns that are building across weeks, a theme that shows up in several "
         "separate stories over at least two different weeks (this week counts). Cite at least 3 supporting "
         "item ids from at least 2 weeks, using this week's items and the earlier weeks listed. A single big "
         "story is not a trend, and neither is a topic that is always in the news. Name what is changing. "
-        "If nothing qualifies, return no trends. Don't repeat a takeaway as a trend.\n"
+        "If nothing qualifies, return no trends. Don't repeat a point from what to know this week as a trend.\n"
         "3. The news: every story from this week worth knowing, grouped by section, each story once. Skip "
         "sections with nothing in them. Stories behind a takeaway are lead stories: a headline that is one "
         "clear sentence saying what happened, then about 60-80 words of plain context (who, what, and the "

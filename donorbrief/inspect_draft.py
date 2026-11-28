@@ -12,8 +12,7 @@ import httpx
 
 from .mailchimp import api
 
-MARKERS = ["Key takeaways", "What&#39;s building", "The news", "donorbrief:news", "/donorbrief:news",
-           "Takeaway 1", "Unsubscribe", "</h1>", "</body>", "</html>"]
+MARKERS = ["What to know this week", "The news", "donorbrief:news", "/donorbrief:news", "What&#39;s building", "Unsubscribe", "</h1>", "</body>", "</html>"]
 
 
 def main() -> int:
