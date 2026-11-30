@@ -47,25 +47,24 @@ function createDonorBriefFeedbackForm() {
 
   form.addMultipleChoiceItem()
     .setTitle('How much of it did you read?')
-    .setChoiceValues(['Just the key takeaways', 'Takeaways plus a few stories',
+    .setChoiceValues(['Just "What to know this week"', 'That plus a few stories',
                       'Most of it', 'All of it']);
 
   // ---- Page 2: The top of the brief ----
-  form.addPageBreakItem().setTitle('Key takeaways and "What\'s building"');
+  form.addPageBreakItem().setTitle('"What to know this week"');
 
   form.addGridItem()
     .setTitle('How much do you agree?')
     .setRows([
-      'The key takeaways gave me the point in about 30 seconds',
-      'Each takeaway explained why it matters',
-      '"What\'s building" spotted trends I hadn\'t noticed',
-      'The trends felt backed up by the stories cited',
-      'The takeaways were relevant to my work'
+      '"What to know this week" gave me the point in about 30 seconds',
+      'Each point said what it means for conversations I\'m likely to have',
+      'The points were relevant to my work',
+      'It was easy to find the stories behind each point'
     ])
     .setColumns(agree);
 
   form.addParagraphTextItem()
-    .setTitle('Was any takeaway or trend off-base, overstated, or obvious?');
+    .setTitle('Was any point off-base, overstated, or obvious?');
 
   // ---- Page 3: The news ----
   form.addPageBreakItem().setTitle('The news stories');
@@ -78,7 +77,8 @@ function createDonorBriefFeedbackForm() {
       'The summaries were accurate to the original articles',
       'The links went where I expected',
       'There was little repetition from earlier weeks',
-      'The sections were organized sensibly'
+      'The sections were organized sensibly',
+      'I could follow the brief from top to bottom without jumping around'
     ])
     .setColumns(agree);
 
@@ -99,7 +99,22 @@ function createDonorBriefFeedbackForm() {
   form.addParagraphTextItem()
     .setTitle('What could we cut?');
 
-  // ---- Page 4: Overall ----
+  // ---- Page 4: Looking ahead ----
+  form.addPageBreakItem().setTitle('"Looking ahead: What\'s building"');
+
+  form.addGridItem()
+    .setTitle('How much do you agree?')
+    .setRows([
+      '"What\'s building" spotted trends I hadn\'t noticed',
+      'The trends felt backed up by the stories cited',
+      'Having the trends at the end, after the news, made sense'
+    ])
+    .setColumns(agree);
+
+  form.addParagraphTextItem()
+    .setTitle('Was any trend off-base, overstated, or obvious?');
+
+  // ---- Page 5: Overall ----
   form.addPageBreakItem().setTitle('Overall');
 
   form.addScaleItem()
