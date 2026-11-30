@@ -246,7 +246,7 @@ def test_stories_from_earlier_briefs_only_return_inside_trends(tmp_path, monkeyp
     monkeypatch.setattr(main, "MIN_STORIES", 1)   # this test is about repeats, not the size floor
     monkeypatch.setattr(llm, "get_provider", lambda name: Fake())
     monkeypatch.setattr(main, "collect", lambda config, now: ([old, new1], []))
-    monkeypatch.setattr(main.mailchimp, "deliver", lambda out, cfg: {"status": "skipped", "reason": "test"})
+    monkeypatch.setattr(main.mailchimp, "deliver", lambda out, cfg, **kw: {"status": "skipped", "reason": "test"})
     cfg = tmp_path / "config"; cfg.mkdir()
     (cfg / "sources.yaml").write_text(yaml.safe_dump({"sections": [{"id": "sector", "title": "Sector", "description": ""}],
         "llm": {"provider": "x", "triage_model": "m", "editor_model": "m", "max_items_in_brief": 12, "min_relevance": 6}}))
@@ -414,7 +414,7 @@ def run_main(tmp_path, monkeypatch, editor_brief, extra_args=()):
     delivered = []
     monkeypatch.setattr(llm, "get_provider", lambda name: Fake())
     monkeypatch.setattr(main, "collect", lambda config, now: (its, []))
-    monkeypatch.setattr(main.mailchimp, "deliver", lambda out, cfg: delivered.append(1) or {"status": "skipped", "reason": "t"})
+    monkeypatch.setattr(main.mailchimp, "deliver", lambda out, cfg, **kw: delivered.append(1) or {"status": "skipped", "reason": "t"})
     cfg = tmp_path / "config"; cfg.mkdir(exist_ok=True)
     (cfg / "sources.yaml").write_text(yaml.safe_dump({"sections": [{"id": "sector", "title": "Sector", "description": ""}],
         "llm": {"provider": "x", "triage_model": "m", "editor_model": "m", "max_items_in_brief": 12, "min_relevance": 6}}))

@@ -75,7 +75,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CONGRESS_API_KEY: ${{ secrets.CONGRESS_API_KEY }}
           MAILCHIMP_API_KEY: ${{ !inputs.demo && secrets.MAILCHIMP_API_KEY || '' }}
-        run: python -m donorbrief ${{ github.event_name == 'schedule' && '--once-per-week' || '' }} ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python -m donorbrief ${{ github.event_name == 'schedule' && '--once-per-week' || '' }} ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.sample && '--no-send' || '' }}
 
       - name: Save history and archive
         if: success() && !inputs.dry_run && !inputs.sample && !inputs.demo
@@ -89,6 +89,21 @@ jobs:
           for i in 1 2 3 4 5; do git pull --rebase -q && git push -q && exit 0; sleep $((i * 5)); done
           exit 1
 
+      # After history is saved (so a second Monday run can't send it again): fail the job, and so
+      # email the owner, if auto_send was on but the brief did not go out.
+      - name: Check the brief was sent
+        if: success() && !inputs.dry_run && !inputs.sample && !inputs.demo
+        run: |
+          f=$(ls -d drafts/*/ 2>/dev/null | tail -1)
+          [ -f "$f/delivery.json" ] || exit 0
+          python - "$f/delivery.json" <<'PY'
+          import json, sys
+          send = json.load(open(sys.argv[1])).get("send")
+          if send and send["status"] == "not_sent" and not send.get("expected"):
+              print("::error::DonorBrief was NOT sent. The draft is waiting in Mailchimp. Reason: " + send["reason"])
+              sys.exit(1)
+          PY
+
       - name: Show draft in run summary
         if: always() && !inputs.backfill && !inputs.retag && !inputs.demo
         run: |
@@ -98,8 +113,18 @@ jobs:
             echo "### Mailchimp draft failed" >> "$GITHUB_STEP_SUMMARY"
             echo "The draft was built but not shown here, since this page is public. See the run log for the Mailchimp error." >> "$GITHUB_STEP_SUMMARY"
           elif [ -f "$f/delivery.json" ] && grep -q '"draft_created"' "$f/delivery.json"; then
-            echo "### Draft is in Mailchimp" >> "$GITHUB_STEP_SUMMARY"
-            echo "This week's draft campaign is waiting for review in Mailchimp (Campaigns -> Drafts)." >> "$GITHUB_STEP_SUMMARY"
+            python - "$f/delivery.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          send = json.load(open(sys.argv[1])).get("send") or {}
+          if send.get("status") == "sent":
+              print("### Brief sent\nThis week's brief went out through Mailchimp (Campaigns -> Sent).")
+          elif send.get("status") == "scheduled":
+              print(f"### Brief scheduled\nThis week's brief is scheduled to send at {send['send_time']} UTC (Mailchimp: Campaigns -> Scheduled).")
+          elif send.get("status") == "not_sent":
+              print("### Draft is in Mailchimp, NOT sent\n" + send["reason"] + "\n\nOpen it in Mailchimp (Campaigns -> Drafts) to review and send.")
+          else:
+              print("### Draft is in Mailchimp\nThis week's draft campaign is waiting for review in Mailchimp (Campaigns -> Drafts).")
+          PY
           elif [ -f "$f/brief.md" ]; then cat "$f/brief.md" >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -f "$f/sources.json" ]; then
             echo -e "\n### Source health\n" >> "$GITHUB_STEP_SUMMARY"

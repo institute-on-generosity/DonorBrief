@@ -179,3 +179,117 @@ def test_tag_contacts_restores_archived_but_not_unsubscribed():
     r = contacts.tag_contacts([{"Email Address": "arch@example.org"}, {"Email Address": "unsub@example.org"}], "a", "T", call)
     assert [c for c in calls if c[0] == "PATCH"] == [("PATCH", {"status": "subscribed"})]
     assert (r["tagged"], r["not_subscribed"]) == (2, 1)
+
+
+# ---------- auto_send ----------
+
+from datetime import datetime, timezone
+
+SEGMENTS = [{"id": 88, "name": "DonorBrief demo", "member_count": 12}]
+MONDAY_6AM_ET = datetime(2026, 12, 7, 11, 17, tzinfo=timezone.utc)   # 6:17 a.m. Eastern (EST)
+AUTO = {"mailchimp": {**CFG["mailchimp"], "send_to_tag": "DonorBrief demo", "auto_send": True, "send_at": ""}}
+
+
+def send_client(calls, ready=True, schedule_ok=True):
+    def handler(req):
+        calls.append((req.method, req.url.path, json.loads(req.content) if req.content else None))
+        if "/segments" in req.url.path:
+            return httpx.Response(200, json={"segments": SEGMENTS})
+        if req.url.path.endswith("/campaigns"):
+            return httpx.Response(200, json={"id": "c1", "web_id": 42})
+        if req.url.path.endswith("/send-checklist"):
+            return httpx.Response(200, json={"is_ready": ready, "items": [] if ready else
+                                             [{"type": "error", "heading": "Your From address is not verified"}]})
+        if req.url.path.endswith("/actions/schedule") and not schedule_ok:
+            return httpx.Response(400, json={"title": "Bad Request", "detail": "Scheduling is not available on this plan"})
+        return httpx.Response(204)
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def paths(calls):
+    return [p.rsplit("/", 1)[-1] for _, p, _ in calls]
+
+
+def test_auto_send_off_by_default_never_sends(draft, monkeypatch):
+    monkeypatch.setenv("MAILCHIMP_API_KEY", KEY)
+    cfg = {"mailchimp": {**AUTO["mailchimp"], "auto_send": False}}
+    calls = []
+    result = mailchimp.deliver(draft, cfg, send_client(calls), now=MONDAY_6AM_ET)
+    assert "send" not in result
+    assert not {"send", "schedule", "send-checklist"} & set(paths(calls))
+    html = next(c[2]["html"] for c in calls if c[1].endswith("/content"))
+    assert "reviewed by Institute on Generosity staff before sending" in html
+
+
+def test_auto_send_sends_after_the_checklist_and_footer_drops_the_review_claim(draft, monkeypatch):
+    monkeypatch.setenv("MAILCHIMP_API_KEY", KEY)
+    calls = []
+    result = mailchimp.deliver(draft, AUTO, send_client(calls), now=MONDAY_6AM_ET)
+    assert result["status"] == "draft_created" and result["send"] == {"status": "sent"}
+    assert paths(calls)[-2:] == ["send-checklist", "send"]
+    html = next(c[2]["html"] for c in calls if c[1].endswith("/content"))
+    assert "reviewed by" not in html and "Every story links to its source" in html
+    assert json.loads((draft / "delivery.json").read_text())["send"]["status"] == "sent"
+
+
+def test_auto_send_schedules_for_send_at_eastern(draft, monkeypatch):
+    monkeypatch.setenv("MAILCHIMP_API_KEY", KEY)
+    cfg = {"mailchimp": {**AUTO["mailchimp"], "send_at": "08:00"}}
+    calls = []
+    result = mailchimp.deliver(draft, cfg, send_client(calls), now=MONDAY_6AM_ET)
+    assert result["send"]["status"] == "scheduled"
+    schedule = next(c for c in calls if c[1].endswith("/actions/schedule"))
+    assert schedule[2] == {"schedule_time": "2026-12-07T13:00:00Z"}   # 8:00 a.m. EST
+    assert "send" not in paths(calls)
+
+
+def test_send_time_rounds_up_and_falls_back_to_now_when_late():
+    assert mailchimp.send_time("08:05", MONDAY_6AM_ET) == datetime(2026, 12, 7, 13, 15, tzinfo=timezone.utc)
+    assert mailchimp.send_time("06:20", MONDAY_6AM_ET) is None        # too close: send now
+    late = datetime(2026, 12, 7, 22, 40, tzinfo=timezone.utc)          # GitHub ran the job hours late
+    assert mailchimp.send_time("08:00", late) is None
+    assert mailchimp.send_time("", MONDAY_6AM_ET) is None
+    with pytest.raises(mailchimp.MailchimpError):
+        mailchimp.send_time("8am", MONDAY_6AM_ET)
+
+
+def test_schedule_refused_sends_now(draft, monkeypatch):
+    monkeypatch.setenv("MAILCHIMP_API_KEY", KEY)
+    cfg = {"mailchimp": {**AUTO["mailchimp"], "send_at": "08:00"}}
+    calls = []
+    result = mailchimp.deliver(draft, cfg, send_client(calls, schedule_ok=False), now=MONDAY_6AM_ET)
+    assert result["send"]["status"] == "sent" and "Scheduling is not available" in result["send"]["note"]
+    assert paths(calls)[-2:] == ["schedule", "send"]
+
+
+def test_failed_checklist_leaves_the_draft_unsent(draft, monkeypatch):
+    monkeypatch.setenv("MAILCHIMP_API_KEY", KEY)
+    calls = []
+    result = mailchimp.deliver(draft, AUTO, send_client(calls, ready=False), now=MONDAY_6AM_ET)
+    assert result["status"] == "draft_created"
+    assert result["send"]["status"] == "not_sent" and "From address is not verified" in result["send"]["reason"]
+    assert not {"send", "schedule"} & set(paths(calls))
+
+
+def test_auto_send_never_goes_to_the_whole_audience(draft, monkeypatch):
+    monkeypatch.setenv("MAILCHIMP_API_KEY", KEY)
+    cfg = {"mailchimp": {**AUTO["mailchimp"], "send_to_tag": ""}}
+    calls = []
+    result = mailchimp.deliver(draft, cfg, send_client(calls), now=MONDAY_6AM_ET)
+    assert result["send"]["status"] == "not_sent" and "send_to_tag" in result["send"]["reason"]
+    assert not {"send", "schedule", "send-checklist"} & set(paths(calls))
+
+
+def test_sample_runs_never_send(draft, monkeypatch):
+    monkeypatch.setenv("MAILCHIMP_API_KEY", KEY)
+    calls = []
+    result = mailchimp.deliver(draft, AUTO, send_client(calls), allow_send=False, now=MONDAY_6AM_ET)
+    assert result["send"] == {"status": "not_sent", "reason": "sample run: never sent", "expected": True}
+    assert not {"send", "schedule", "send-checklist"} & set(paths(calls))
+
+
+def test_auto_send_value_must_be_exactly_true(draft, monkeypatch):
+    monkeypatch.setenv("MAILCHIMP_API_KEY", KEY)
+    cfg = {"mailchimp": {**AUTO["mailchimp"], "auto_send": "false"}}   # a quoted string in YAML is not "on"
+    calls = []
+    assert "send" not in mailchimp.deliver(draft, cfg, send_client(calls), now=MONDAY_6AM_ET)

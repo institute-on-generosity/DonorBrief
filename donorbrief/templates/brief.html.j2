@@ -128,7 +128,11 @@
 
   {#- Footer -#}
   <tr><td style="padding:20px 28px;font-family:{{ body }};font-size:12px;line-height:1.5;color:#5E5E5E;">
+    {%- if reviewed is defined and not reviewed %}
+    AI-drafted by the Institute on Generosity from public sources. Every story links to its source.
+    {%- else %}
     AI-drafted from public sources and reviewed by Institute on Generosity staff before sending.
+    {%- endif %}
     {%- if mailchimp %}
     {#- Mailchimp fills these in; it won't send a campaign without them. The archive copy drops them. #}
     <!-- donorbrief:mailchimp-footer -->

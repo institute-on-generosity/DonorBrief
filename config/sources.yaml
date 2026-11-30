@@ -33,6 +33,11 @@ mailchimp:              # each Monday's draft becomes a Mailchimp draft campaign
   reply_to: connect@instituteongenerosity.org   # must be on a domain verified in Mailchimp
   send_to_tag: DonorBrief demo   # only contacts with this Mailchimp tag get the brief; empty = the whole audience
   test_emails: [muneeb@instituteongenerosity.org]   # reviewers who get a preview copy each Monday, e.g. [name@instituteongenerosity.org]
+  auto_send: false      # true: send each Monday's brief without anyone pressing Send. Only to send_to_tag (never the
+                        #   whole audience), only if Mailchimp's send checklist passes, never on sample runs. If it
+                        #   can't send, the draft waits in Mailchimp and the GitHub run fails, which emails the owner.
+  send_at: "08:00"      # with auto_send: schedule for this time (US Eastern) on the day the brief is built. If the run
+                        #   finishes later, or scheduling isn't allowed on the account, it sends right away. Empty = send right away.
 
 llm:
   provider: anthropic

@@ -27,6 +27,8 @@ def main() -> int:
     parser.add_argument("--out", default=ROOT / "drafts", type=Path)
     parser.add_argument("--history", default=history.HISTORY, type=Path, help="Week-to-week memory (history/).")
     parser.add_argument("--dry-run", action="store_true", help="Fetch sources only; no LLM calls.")
+    parser.add_argument("--no-send", action="store_true",
+                        help="Stop at the Mailchimp draft even if mailchimp.auto_send is on (sample runs).")
     parser.add_argument("--once-per-week", action="store_true",
                         help="Do nothing if this week's brief was already built (used by scheduled runs, which "
                              "GitHub sometimes starts late or twice).")
@@ -101,9 +103,20 @@ def main() -> int:
         return 1
     history.record(args.history, week, items, assessments, in_brief)
 
-    delivery = mailchimp.deliver(out_dir, config)
+    delivery = mailchimp.deliver(out_dir, config, allow_send=not args.no_send)
     if delivery["status"] == "draft_created":
         log.info("Mailchimp draft created: %s", delivery["edit_url"] or delivery["campaign_id"])
+        send = delivery.get("send")
+        if send and send["status"] == "sent":
+            log.info("Brief sent%s", f" ({send['note']})" if send.get("note") else "")
+        elif send and send["status"] == "scheduled":
+            log.info("Brief scheduled to send at %s", send["send_time"])
+        elif send and not send.get("expected"):
+            # Still exit 0 so this week's history is saved (no second run builds or sends it again);
+            # the workflow fails the job afterwards so GitHub emails the owner.
+            log.error("Brief NOT sent; the draft is waiting in Mailchimp for a person to send: %s", send["reason"])
+        elif send:
+            log.info("Not sent: %s", send["reason"])
     elif delivery["status"] == "skipped":
         log.info("Mailchimp skipped: %s", delivery["reason"])
     else:

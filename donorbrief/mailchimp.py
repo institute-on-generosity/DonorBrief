@@ -1,10 +1,14 @@
-"""Hand a finished draft to Mailchimp as a draft campaign for IoG's reviewer.
+"""Hand a finished brief to Mailchimp.
 
     python -m donorbrief.mailchimp drafts/2026-10-12
 
 The weekly run calls this after writing the draft. It creates a regular campaign addressed
-to the configured audience, sets its HTML, and emails a preview copy to the reviewers. It
-never sends the campaign: a person reviews it in Mailchimp and presses Send there.
+to the configured audience, sets its HTML, and emails a preview copy to the reviewers.
+
+By default it stops there: a person reviews the draft in Mailchimp and presses Send. With
+`mailchimp.auto_send: true` it also sends the campaign (or schedules it for `send_at`), but
+only to a tagged group, and only once Mailchimp's own send checklist passes. If anything is
+not right, the draft is left for a person and the result says why.
 
 Needs MAILCHIMP_API_KEY (Mailchimp: Profile -> Extras -> API keys) and the `mailchimp`
 settings in config/sources.yaml. Without them it does nothing.
@@ -17,7 +21,9 @@ import logging
 import os
 import re
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 import yaml
@@ -39,11 +45,13 @@ def server_prefix(key: str) -> str:
     return m.group(1)
 
 
-def render_email(rendered: dict) -> str:
-    """The brief's email HTML, plus the unsubscribe and address lines Mailchimp requires."""
+def render_email(rendered: dict, reviewed: bool = True) -> str:
+    """The brief's email HTML, plus the unsubscribe and address lines Mailchimp requires.
+    `reviewed` is False when the brief goes out without a person pressing Send; the footer says so."""
     env = Environment(loader=FileSystemLoader(Path(__file__).parent / "templates"), autoescape=True)
     return env.get_template("brief.html.j2").render(
-        brief=rendered, sections=rendered["sections"], week_of=rendered.get("week_of", ""), mailchimp=True)
+        brief=rendered, sections=rendered["sections"], week_of=rendered.get("week_of", ""), mailchimp=True,
+        reviewed=reviewed)
 
 
 BRAND = re.compile(r"^\s*donor\s*brief\s*[:|\-–—]*\s*", re.I)
@@ -106,6 +114,53 @@ def recipients(cfg: dict, call) -> dict:
     return out
 
 
+SEND_TZ = ZoneInfo("America/New_York")
+MIN_LEAD = timedelta(minutes=20)   # Mailchimp needs a schedule time in the future, on a quarter hour
+
+
+def auto_send_enabled(cfg: dict) -> bool:
+    return cfg.get("auto_send") is True
+
+
+def send_time(send_at: str | None, now: datetime) -> datetime | None:
+    """When to schedule the send: today's `send_at` (HH:MM, US Eastern), rounded up to a quarter
+    hour, in UTC. None means send now: no time set, or that time is already (nearly) past."""
+    if not send_at:
+        return None
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(send_at).strip())
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        raise MailchimpError(f"mailchimp.send_at must look like 08:00, not {send_at!r}")
+    local = now.astimezone(SEND_TZ).replace(hour=int(m.group(1)), minute=int(m.group(2)), second=0, microsecond=0)
+    local += timedelta(minutes=(-local.minute) % 15)
+    at = local.astimezone(timezone.utc)
+    return at if at - now >= MIN_LEAD else None
+
+
+def send_campaign(cid: str, cfg: dict, call, now: datetime) -> dict:
+    """Send or schedule a draft that already exists. Never raises: returns what happened, and
+    on any problem leaves the draft for a person to send."""
+    if not str(cfg.get("send_to_tag") or "").strip():
+        return {"status": "not_sent", "reason": "auto_send needs send_to_tag; it never sends to the whole audience"}
+    try:
+        checklist = call("GET", f"/campaigns/{cid}/send-checklist")
+        if not checklist.get("is_ready"):
+            problems = [i.get("heading") or i.get("details") for i in checklist.get("items", []) if i.get("type") == "error"]
+            return {"status": "not_sent", "reason": "Mailchimp's send checklist failed: " + ("; ".join(p for p in problems if p) or "not ready")}
+        at = send_time(cfg.get("send_at"), now)
+        if at:
+            try:
+                call("POST", f"/campaigns/{cid}/actions/schedule", {"schedule_time": at.strftime("%Y-%m-%dT%H:%M:%SZ")})
+                return {"status": "scheduled", "send_time": at.isoformat()}
+            except MailchimpError as e:
+                log.warning("Scheduling failed (%s); sending now instead", e)
+                call("POST", f"/campaigns/{cid}/actions/send")
+                return {"status": "sent", "note": f"scheduling failed, sent immediately: {e}"}
+        call("POST", f"/campaigns/{cid}/actions/send")
+        return {"status": "sent"}
+    except MailchimpError as e:
+        return {"status": "not_sent", "reason": str(e)}
+
+
 def create_draft(rendered: dict, cfg: dict, key: str, client: httpx.Client) -> dict:
     """Create the draft campaign and send preview copies. Returns ids and the edit link."""
     dc = server_prefix(key)
@@ -124,7 +179,7 @@ def create_draft(rendered: dict, cfg: dict, key: str, client: httpx.Client) -> d
         },
     })
     cid, web_id = campaign["id"], campaign.get("web_id")
-    call("PUT", f"/campaigns/{cid}/content", {"html": render_email(rendered)})
+    call("PUT", f"/campaigns/{cid}/content", {"html": render_email(rendered, reviewed=not auto_send_enabled(cfg))})
 
     tests = [e for e in (cfg.get("test_emails") or []) if e]
     if tests:
@@ -139,11 +194,15 @@ def create_draft(rendered: dict, cfg: dict, key: str, client: httpx.Client) -> d
     }
 
 
-def deliver(out_dir: Path, config: dict, client: httpx.Client | None = None) -> dict:
-    """Create the Mailchimp draft for one draft folder; writes delivery.json there.
+def deliver(out_dir: Path, config: dict, client: httpx.Client | None = None, allow_send: bool = True,
+            now: datetime | None = None) -> dict:
+    """Create the Mailchimp draft for one draft folder, and send it if auto_send is on; writes
+    delivery.json there.
 
-    Returns {"status": "skipped" | "draft_created" | "failed", ...}. Skips quietly when
-    Mailchimp isn't set up yet, so the weekly run works before IoG connects it.
+    Returns {"status": "skipped" | "draft_created" | "failed", ...}. With auto_send on, a
+    created draft also carries "send": {"status": "sent" | "scheduled" | "not_sent", ...}.
+    allow_send=False (sample runs) always stops at the draft. Skips quietly when Mailchimp
+    isn't set up yet, so the weekly run works before IoG connects it.
     """
     cfg = config.get("mailchimp") or {}
     key = os.environ.get("MAILCHIMP_API_KEY", "").strip()
@@ -159,6 +218,14 @@ def deliver(out_dir: Path, config: dict, client: httpx.Client | None = None) -> 
         client = client or httpx.Client()
         try:
             result = create_draft(rendered, cfg, key, client)
+            if auto_send_enabled(cfg):
+                if allow_send:
+                    result["send"] = send_campaign(result["campaign_id"], cfg, api(client, key),
+                                                   now or datetime.now(timezone.utc))
+                else:
+                    result["send"] = {"status": "not_sent", "reason": "sample run: never sent", "expected": True}
+                if result["send"].get("reason"):
+                    result["send"]["reason"] = result["send"]["reason"].replace(key, "REDACTED")
         except MailchimpError as e:
             result = {"status": "failed", "error": str(e).replace(key, "REDACTED")}
         finally:
