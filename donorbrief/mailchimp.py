@@ -235,13 +235,79 @@ def deliver(out_dir: Path, config: dict, client: httpx.Client | None = None, all
     return result
 
 
+def check_connection(config: dict, client: httpx.Client | None = None) -> dict:
+    """Read-only check that Monday's run can reach Mailchimp: the key works, the audience exists,
+    the tag has contacts, and the reply-to domain is verified. Creates and sends nothing, and
+    reports only names and the tag's contact count (never an address, since run logs are public). Returns {"ok": bool, "checks": [...]}."""
+    cfg = config.get("mailchimp") or {}
+    key = os.environ.get("MAILCHIMP_API_KEY", "").strip()
+    checks: list[dict] = []
+
+    def add(name: str, ok: bool, detail: str) -> None:
+        checks.append({"check": name, "ok": ok, "detail": detail.replace(key, "REDACTED") if key else detail})
+
+    if not key:
+        add("API key", False, "MAILCHIMP_API_KEY is not set")
+        return {"ok": False, "checks": checks}
+    for problem in check_settings(cfg):
+        add("Settings", False, problem)
+    own = client is None
+    client = client or httpx.Client()
+    try:
+        call = api(client, key)
+        try:
+            call("GET", "/ping")
+            add("API key", True, "works")
+        except MailchimpError as e:
+            add("API key", False, str(e))
+            return {"ok": False, "checks": checks}
+        try:
+            aud = call("GET", f"/lists/{cfg.get('audience_id')}?fields=name")
+            add("Audience", True, f"found: {aud.get('name', '?')}")
+        except MailchimpError as e:
+            add("Audience", False, str(e))
+        tag = str(cfg.get("send_to_tag") or "").strip()
+        if tag:
+            try:
+                recipients(cfg, call)
+                found = call("GET", f"/lists/{cfg['audience_id']}/segments?type=static&count=1000&fields=segments.name,segments.member_count")
+                n = next(s["member_count"] for s in found["segments"] if s["name"].strip().lower() == tag.lower())
+                add("Tag", True, f"{tag!r} has {n} subscribed contact{'s' if n != 1 else ''}")
+            except MailchimpError as e:
+                add("Tag", False, str(e))
+        else:
+            add("Tag", False, "send_to_tag is empty, so a brief would go to the whole audience")
+        domain = str(cfg.get("reply_to") or "").rpartition("@")[2].lower()
+        if domain:
+            try:
+                doms = call("GET", "/verified-domains?fields=domains.domain,domains.verified")
+                ok = any(d.get("domain", "").lower() == domain and d.get("verified") for d in doms.get("domains", []))
+                add("Reply-to domain", ok, f"{domain} is {'verified' if ok else 'NOT verified'} in Mailchimp")
+            except MailchimpError as e:
+                add("Reply-to domain", False, str(e))
+    finally:
+        if own:
+            client.close()
+    return {"ok": all(c["ok"] for c in checks), "checks": checks}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("draft", type=Path, help="A draft folder containing rendered.json")
+    parser.add_argument("draft", type=Path, nargs="?", help="A draft folder containing rendered.json")
     parser.add_argument("--config", type=Path, default=ROOT / "config" / "sources.yaml")
+    parser.add_argument("--check", action="store_true",
+                        help="Only check the Mailchimp connection (read-only: creates and sends nothing).")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    result = deliver(args.draft, yaml.safe_load(args.config.read_text()))
+    config = yaml.safe_load(args.config.read_text())
+    if args.check:
+        out = check_connection(config)
+        for c in out["checks"]:
+            print(f"{'OK  ' if c['ok'] else 'FAIL'} {c['check']}: {c['detail']}")
+        return 0 if out["ok"] else 1
+    if not args.draft:
+        parser.error("give a draft folder, or --check")
+    result = deliver(args.draft, config)
     print(json.dumps(result, indent=2))
     return 1 if result["status"] == "failed" else 0
 

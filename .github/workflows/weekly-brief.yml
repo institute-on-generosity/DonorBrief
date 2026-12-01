@@ -29,6 +29,10 @@ on:
         description: "Only re-tag all history with the current topic list (no draft)"
         type: boolean
         default: false
+      mailchimp_check:
+        description: "Only check the Mailchimp key, audience, tag and reply-to domain (read-only: no AI, no draft, nothing sent)"
+        type: boolean
+        default: false
 
 # Scheduled runs wait for each other, so the second sees the first one's history commit.
 concurrency:
@@ -69,8 +73,19 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python -m donorbrief.history retag --all
 
+      - name: Check Mailchimp connection
+        if: ${{ inputs.mailchimp_check }}
+        env:
+          MAILCHIMP_API_KEY: ${{ secrets.MAILCHIMP_API_KEY }}
+        run: |
+          set -o pipefail
+          { echo "### Mailchimp check"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          python -m donorbrief.mailchimp --check | tee -a "$GITHUB_STEP_SUMMARY"; status=$?
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+
       - name: Build draft
-        if: ${{ !inputs.backfill && !inputs.retag }}
+        if: ${{ !inputs.backfill && !inputs.retag && !inputs.mailchimp_check }}
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CONGRESS_API_KEY: ${{ secrets.CONGRESS_API_KEY }}
@@ -78,7 +93,7 @@ jobs:
         run: python -m donorbrief ${{ github.event_name == 'schedule' && '--once-per-week' || '' }} ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.sample && '--no-send' || '' }}
 
       - name: Save history and archive
-        if: success() && !inputs.dry_run && !inputs.sample && !inputs.demo
+        if: success() && !inputs.dry_run && !inputs.sample && !inputs.demo && !inputs.mailchimp_check
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -92,7 +107,7 @@ jobs:
       # After history is saved (so a second Monday run can't send it again): fail the job, and so
       # email the owner, if auto_send was on but the brief did not go out.
       - name: Check the brief was sent
-        if: success() && !inputs.dry_run && !inputs.sample && !inputs.demo
+        if: success() && !inputs.dry_run && !inputs.sample && !inputs.demo && !inputs.mailchimp_check
         run: |
           f=$(ls -d drafts/*/ 2>/dev/null | tail -1)
           [ -f "$f/delivery.json" ] || exit 0
@@ -105,7 +120,7 @@ jobs:
           PY
 
       - name: Show draft in run summary
-        if: always() && !inputs.backfill && !inputs.retag && !inputs.demo
+        if: always() && !inputs.backfill && !inputs.retag && !inputs.demo && !inputs.mailchimp_check
         run: |
           f=$(ls -d drafts/*/ 2>/dev/null | tail -1)
           # Run pages are public. Once Mailchimp has the draft, show only a pointer to it here.

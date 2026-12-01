@@ -293,3 +293,46 @@ def test_auto_send_value_must_be_exactly_true(draft, monkeypatch):
     cfg = {"mailchimp": {**AUTO["mailchimp"], "auto_send": "false"}}   # a quoted string in YAML is not "on"
     calls = []
     assert "send" not in mailchimp.deliver(draft, cfg, send_client(calls), now=MONDAY_6AM_ET)
+
+
+def check_client(calls, segments, domains, fail_ping=False):
+    def handler(req):
+        calls.append((req.method, req.url.path))
+        if fail_ping and req.url.path.endswith("/ping"):
+            return httpx.Response(401, json={"title": "API Key Invalid", "detail": f"Your API key {KEY} may be invalid"})
+        if "/segments" in req.url.path:
+            return httpx.Response(200, json={"segments": segments})
+        if "/verified-domains" in req.url.path:
+            return httpx.Response(200, json={"domains": domains})
+        if "/lists/" in req.url.path:
+            return httpx.Response(200, json={"name": "IoG"})
+        return httpx.Response(200, json={"health_status": "Everything's Chimpy!"})
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_check_connection_is_read_only_and_reports_each_part(monkeypatch):
+    monkeypatch.setenv("MAILCHIMP_API_KEY", KEY)
+    cfg = {"mailchimp": {**CFG["mailchimp"], "send_to_tag": "DonorBrief demo"}}
+    calls = []
+    out = mailchimp.check_connection(cfg, check_client(calls, [{"id": 88, "name": "DonorBrief demo", "member_count": 3}],
+                                                      [{"domain": "example.org", "verified": True}]))
+    assert out["ok"], out
+    assert [c["check"] for c in out["checks"]] == ["API key", "Audience", "Tag", "Reply-to domain"]
+    assert "3 subscribed contacts" in out["checks"][2]["detail"]
+    assert all(m == "GET" for m, _ in calls)   # never creates or sends anything
+
+
+def test_check_connection_flags_bad_key_unverified_domain_and_missing_tag(monkeypatch):
+    monkeypatch.setenv("MAILCHIMP_API_KEY", KEY)
+    out = mailchimp.check_connection(CFG, check_client([], [], [], fail_ping=True))
+    assert not out["ok"] and out["checks"][0]["check"] == "API key" and KEY not in out["checks"][0]["detail"]
+
+    cfg = {"mailchimp": {**CFG["mailchimp"], "send_to_tag": "DonorBrief demo"}}
+    out = mailchimp.check_connection(cfg, check_client([], [], [{"domain": "example.org", "verified": False}]))
+    failed = {c["check"] for c in out["checks"] if not c["ok"]}
+    assert failed == {"Tag", "Reply-to domain"}
+
+
+def test_check_connection_without_key(monkeypatch):
+    monkeypatch.delenv("MAILCHIMP_API_KEY", raising=False)
+    assert mailchimp.check_connection(CFG)["ok"] is False
