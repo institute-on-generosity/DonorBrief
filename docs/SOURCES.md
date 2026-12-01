@@ -2,7 +2,7 @@
 
 Where DonorBrief looks each week. It checks the last 7 days of every source. A fast AI model scores each story for how relevant it is to IoG and drops the rest. A stronger model writes the brief from the top 12 stories. The full list, with feed addresses, is in [`config/sources.yaml`](../config/sources.yaml). IoG staff can add, remove or pause a source by editing that file.
 
-_Last updated November 28, 2026._
+_Last updated December 1, 2026._
 
 ## Sector publications
 
@@ -33,7 +33,8 @@ _Last updated November 28, 2026._
 | Source | What it covers |
 |---|---|
 | [Congress.gov](https://www.congress.gov) | Bills updated this week that touch charities, nonprofits, tax-exempt status or giving |
-| [Federal Register (IRS)](https://www.federalregister.gov) | IRS rules and notices on exempt organizations, charitable giving, private foundations and donor-advised funds |
+| [Federal Register (IRS)](https://www.federalregister.gov) | Proposed and final IRS rules on charities and giving, with comment deadlines and hearing dates. Routine paperwork notices are left out (*fixed Dec 1: its search had been too narrow and found almost nothing*) |
+| [IRS news releases](https://www.irs.gov/newsroom/news-releases-for-current-month) | IRS announcements about charities and giving, such as deduction changes and charity-scam warnings (*new*) |
 | [Nonprofit Law Blog](https://www.nonprofitlawblog.com) | Nonprofit legal developments |
 
 ## Major press (via Google News searches)
@@ -58,4 +59,4 @@ These publications don't have usable philanthropy feeds, so DonorBrief runs a Go
 | [IoG on YouTube](https://www.youtube.com/channel/UC_gRmnmDjYGHGufZOpffcHg) | Anything IoG publishes |
 | ImpactAlpha | Impact investing (*paused: its site blocks our server; covered by the impact-investing search above*) |
 
-**Totals:** 27 sources, 24 active. The three new major-press searches were added after the November 25, 2026 feedback session.
+**Totals:** 28 sources, 25 active. The three new major-press searches were added after the November 25, 2026 feedback session. IRS news releases were added on December 1, 2026, to read government documents directly rather than only press coverage of them.

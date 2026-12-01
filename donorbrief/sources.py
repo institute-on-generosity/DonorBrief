@@ -91,12 +91,13 @@ def fetch_rss(src: dict, client: httpx.Client) -> list[Item]:
 def fetch_federal_register(src: dict, client: httpx.Client, since: datetime) -> list[Item]:
     params = {
         "conditions[agencies][]": src["agency"],
-        "conditions[term]": src["term"],
         "conditions[publication_date][gte]": since.date().isoformat(),
         "order": "newest",
         "per_page": 100,
         "fields[]": ["title", "html_url", "publication_date", "abstract", "type"],
     }
+    if src.get("term"):   # full-text search; usually better left out in favor of `keywords` (see sources.yaml)
+        params["conditions[term]"] = src["term"]
     resp = client.get("https://www.federalregister.gov/api/v1/documents.json", params=params)
     resp.raise_for_status()
     items = []
@@ -105,6 +106,49 @@ def fetch_federal_register(src: dict, client: httpx.Client, since: datetime) -> 
         title = f"{r['type']}: {r['title']}"
         items.append(Item(src["id"], src["name"], title, r["html_url"], published, clean_text(r.get("abstract") or "")))
     return items
+
+
+IRS_NEWS = "https://www.irs.gov/newsroom/news-releases-for-{}"
+IRS_RELEASE = re.compile(
+    r'<h2>\s*<a href="(?P<href>[^"]+)"[^>]*>\s*<span>(?P<title>.*?)</span>.*?field__item">(?P<abstract>.*?)</div>', re.S)
+IRS_DATE = re.compile(r"(IR-\d{4}-\d+),\s*([A-Z][a-z]+)\.?\s+(\d{1,2}),\s*(\d{4})\s*[—–-]*\s*")
+
+
+def parse_irs_news(page: str) -> list[tuple[str, str, Optional[datetime], str]]:
+    """(url, title, date, summary) for each release on an IRS "News releases for <month>" page."""
+    out = []
+    for m in IRS_RELEASE.finditer(page):
+        abstract = clean_text(m.group("abstract"))
+        published = None
+        d = IRS_DATE.match(abstract)
+        if d:
+            month = list(calendar.month_abbr).index(d.group(2)[:3]) if d.group(2)[:3] in calendar.month_abbr else 0
+            if month:
+                published = datetime(int(d.group(4)), month, int(d.group(3)), tzinfo=timezone.utc)
+            abstract = f"{d.group(1)}: {abstract[d.end():]}"
+        url = m.group("href") if m.group("href").startswith("http") else "https://www.irs.gov" + m.group("href")
+        out.append((url, clean_text(m.group("title")), published, abstract))
+    return out
+
+
+def fetch_irs_news(src: dict, client: httpx.Client, now: datetime) -> list[Item]:
+    """IRS news releases, read from the IRS newsroom pages (the IRS no longer publishes a feed). Reads
+    this month's page and last month's (which only exists once the month is over), so the first days
+    of a month still see last week."""
+    last_month = (now.replace(day=1) - timedelta(days=1))
+    pages = [IRS_NEWS.format("current-month"), IRS_NEWS.format(last_month.strftime("%B-%Y").lower())]
+    items: dict[str, Item] = {}
+    for i, url in enumerate(pages):
+        resp = client.get(url)
+        if resp.status_code == 404 and i > 0:
+            continue
+        resp.raise_for_status()
+        releases = parse_irs_news(resp.text)
+        if i == 0 and not releases:
+            raise ValueError("no releases found on the IRS newsroom page; its layout may have changed")
+        for link, title, published, summary in releases:
+            items.setdefault(link, Item(src["id"], src["name"], title, link, published, summary))
+    return list(items.values())
 
 
 def fetch_congress(src: dict, client: httpx.Client, since: datetime) -> list[Item]:
@@ -162,11 +206,15 @@ def collect(config: dict, now: Optional[datetime] = None) -> tuple[list[Item], l
                     items = fetch_federal_register(src, client, since)
                 elif kind == "congress":
                     items = fetch_congress(src, client, since)
+                elif kind == "irs_news":
+                    items = fetch_irs_news(src, client, now)
                 else:
                     raise ValueError(f"unknown source type {kind!r}")
                 items = [i for i in items if i.title and i.url and (i.published is None or i.published >= since)]
                 if src.get("keywords"):
                     items = [i for i in items if matches_keywords(i, src["keywords"])]
+                if src.get("exclude"):   # titles containing any of these are dropped (e.g. routine paperwork notices)
+                    items = [i for i in items if not any(x.lower() in i.title.lower() for x in src["exclude"])]
                 all_items.extend(items)
                 results.append(SourceResult(src["id"], True, len(items)))
                 log.info("%-22s %3d items", src["id"], len(items))

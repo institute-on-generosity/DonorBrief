@@ -194,11 +194,22 @@ sources:
     enabled: false
     note: Blocks GitHub's servers (403) as of Oct 2026; works from other networks.
 
+  # Government documents themselves, not coverage of them (the deeper-sources work, Dec 2026).
   - id: federal_register_irs
     name: Federal Register (IRS)
     type: federal_register
     agency: internal-revenue-service
-    term: '"exempt organizations" OR charitable OR "private foundation" OR "donor advised"'
+    # Every IRS document, filtered on title and summary. (A full-text search term used to narrow this
+    # to about one document in three months and missed rules on charities.)
+    keywords: [charit, tax-exempt, exempt organization, exempt status, exempt from federal income tax, 501(c), private foundation, donor, nonprofit, non-profit, scholarship granting, endowment, philanthrop, gift tax, estate tax]
+    exclude: [Agency Information Collection Activities, Performance Review Board]
+    note: Proposed and final IRS rules and notices on charities and giving, with comment deadlines and hearing dates. Routine paperwork-burden notices are dropped.
+
+  - id: irs_news
+    name: IRS
+    type: irs_news
+    keywords: [charit, tax-exempt, exempt organization, nonprofit, non-profit, donat, donor, 501(c), philanthrop, scholarship granting, private foundation, giving]
+    note: IRS news releases (read from irs.gov's newsroom pages; the IRS has no feed), kept when they're about charities or giving, such as deduction changes and charity-scam warnings.
 
   - id: congress
     name: Congress.gov
