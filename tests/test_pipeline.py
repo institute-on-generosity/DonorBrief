@@ -18,8 +18,8 @@ RSS = b"""<?xml version="1.0"?>
 </channel></rss>"""
 
 
-def item(title, url="https://example.org/x", source="src"):
-    return Item(source, source, title, url, NOW)
+def item(title, url="https://example.org/x", source="src", text="x" * 300):
+    return Item(source, source, title, url, NOW, text)   # stories need real text to be picked (llm.MIN_TEXT)
 
 
 _RealClient = httpx.Client
@@ -154,7 +154,7 @@ def test_sponsored_items_detected():
 def test_enrich_fills_thin_items_only():
     from donorbrief.articles import enrich
     body = "<p>" + "The article explains what happened in useful detail. " * 3 + "</p>"
-    thin, full, gnews = item("Thin", "https://e.org/thin"), item("Full", "https://e.org/full"), item("G", "https://news.google.com/rss/articles/x")
+    thin, full, gnews = item("Thin", "https://e.org/thin", text=""), item("Full", "https://e.org/full"), item("G", "https://news.google.com/rss/articles/x", text="")
     full.summary = "x" * 400
     with mock_client(lambda req: httpx.Response(200, text=body)) as client:
         assert enrich([thin, full, gnews], client) == 1
@@ -460,3 +460,23 @@ def test_pick_top_keeps_at_most_two_items_per_story():
 def test_different_stories_about_the_same_person_are_not_merged():
     assert not llm.same_story(llm.headline_words("MacKenzie Scott gives $20 million to the Heard Museum"),
                               llm.headline_words("MacKenzie Scott gives $8 million to Achieve Atlanta"))
+
+
+def test_only_readable_stories_are_picked_and_research_gets_its_slots():
+    news = [item(f"News {n}", f"https://e.org/n{n}", source="chronicle") for n in range(4)]
+    headline = item("A study links Bible reading to giving", "https://news.google.com/rss/articles/y", source="gnews_giving", text="")
+    stub = item("Short item", "https://e.org/stub", source="npq", text="Too short.")
+    study = item("What donors want from community foundations", "https://e.org/r", source="cep")
+    its = news + [headline, stub, study]
+    mk = lambda i, rel: llm.ItemAssessment(id=i.id, relevance=rel, section="research", summary="", why_it_matters="",
+                                          topics=[], emerging_topic="")
+    a = [mk(n, 9) for n in news] + [mk(headline, 10), mk(stub, 10), mk(study, 5)]
+    picked = [i.title for i, _ in llm.pick_top(its, a, min_relevance=6, limit=4, research_sources=("cep",), research_slots=1)]
+    assert "A study links Bible reading to giving" not in picked and "Short item" not in picked
+    assert "What donors want from community foundations" in picked and len(picked) == 4
+
+
+def test_thin_writing_is_caught():
+    assert main.THIN.search("The item includes only the headline, so details are not yet available.")
+    assert main.THIN.search("The listing does not say who sponsored the bill.")
+    assert not main.THIN.search("The Chronicle of Philanthropy reports the gift was the largest on record.")

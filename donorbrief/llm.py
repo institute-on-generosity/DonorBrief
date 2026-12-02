@@ -139,7 +139,9 @@ def triage(provider, model: str, items: list[Item], sections: list[dict],
         "philanthropy, foundations, or generosity or is unusually significant. Routine corporate ESG "
         "news is not relevant. Practical how-to advice (fundraising tactics, donor tax-planning tips, "
         "year-end giving checklists) is low interest: score it 2-4 unless it reports new data or a "
-        "significant change. IoG especially follows generosity as a unifying, nonpartisan force; "
+        "significant change. A study, survey or data finding counts only when the item names who did it "
+        "and what it found; one known only from a headline scores 3 or less. Text that is only a headline "
+        "scores 4 or less, however important the topic. IoG especially follows generosity as a unifying, nonpartisan force; "
         "strategic giving; democratizing philanthropy; women in philanthropy; philanthropy education; "
         "and research on why people give.\n\nSections:\n"
         f"{_sections_text(sections)}\n- none: not relevant"
@@ -181,7 +183,7 @@ def compose(provider, model: str, picked: list[tuple[Item, ItemAssessment]], sec
         "describe what happened and who is affected, and don't take sides or endorse causes. "
         "Use only facts from the items provided, "
         "and cite the id of the item each entry or trend is based on. Merge items that cover the same story "
-        "into one entry citing the best source.\n\n"
+        "into one entry citing the best source, and never list other outlets that also covered it.\n\n"
         "Readers open the brief on Monday morning to prepare for the week ahead: what changed, and what "
         "donors, funders, colleagues, and the press are likely to bring up with them. The email runs in this "
         "order: what to know this week first, then the news, then the trends at the end.\n"
@@ -209,11 +211,28 @@ def compose(provider, model: str, picked: list[tuple[Item, ItemAssessment]], sec
         "Name the source in the text using its name exactly as given in the item's source field (for example, "
         "\"the Chronicle of Philanthropy reports\"); the link will be placed on that name.\n"
         "- No hype words (\"game-changing\", \"seismic\"), no jargon, no rhetorical questions.\n\n"
+        "Editorial standards (IoG must be proud of every line):\n"
+        "- Credit the original source of a fact when the item names it: the IRS, a bill, a study and who ran "
+        "it, the funder's own announcement. Use \"announced\" for an organization's own news and \"writes\" for "
+        "an essay or opinion; \"reports\" only for journalism.\n"
+        "- Never mention what the items did or didn't include (no \"the item gives only a headline\", "
+        "\"details were not available\"). If an item is too thin to report properly, leave it out.\n"
+        "- Say what is new this week. Older facts (a report from earlier in the year, a law passed months "
+        "ago) are dated as background, never presented as news.\n"
+        "- A gift story names the donor, the recipient, the amount and when, or it is left out. A single "
+        "local gift belongs only when it signals something larger.\n"
+        "- Research & Data leads with research from a research organization or journal when one is "
+        "provided, described by what it found and who did it. Never feature a study known only through a "
+        "news headline.\n"
+        "- Each story appears once in the whole brief.\n"
+        "- why_it_matters names a concrete consequence for funders, donors or nonprofits; if you can't, "
+        "leave it empty.\n\n"
         "Never repeat a story from an earlier brief. Stories marked already_in_a_previous_brief must not "
         "appear in the takeaways or the news; they may appear only as supporting evidence inside a trend. "
         "Leave out this week's items only when they report the very same news event as one of those "
-        "stories; a related topic or a new development is not a repeat. This week's items have already "
-        "been screened, so the news should normally include most of them, and never fewer than four.\n\n"
+        "stories; a related topic or a new development is not a repeat. Fewer, better stories beat a full "
+        "brief: include every item that meets the standards above and leave out any that doesn't. Five to "
+        "ten stories is normal; never pad a slow week.\n\n"
         f"Sections, in order:\n{_sections_text(sections)}"
     )
     payload = [
@@ -234,13 +253,29 @@ def compose(provider, model: str, picked: list[tuple[Item, ItemAssessment]], sec
     return provider.structured(model, system, prompt, Brief, effort="medium")
 
 
+MIN_TEXT = 300  # characters of article text a story needs; a headline alone is not enough to report from
+
+
+def readable(item: Item, min_text: int = MIN_TEXT) -> bool:
+    """A story the writer can report from: real article text, and a link that goes to the source
+    itself. Google News gives only a headline and a redirect, so its items never qualify."""
+    return "news.google.com" not in item.url and len(item.summary or "") >= min_text
+
+
 def pick_top(items: list[Item], assessments: list[ItemAssessment], min_relevance: int, limit: int,
-             topics: Optional[list[dict]] = None) -> list[tuple[Item, ItemAssessment]]:
-    """The highest-priority stories: by relevance score, then (for ties) IoG's core themes first and
-    secondary interests last, then stories with more text for the editor to work from."""
+             topics: Optional[list[dict]] = None, research_sources: tuple[str, ...] = (),
+             research_slots: int = 0, research_min_relevance: int = 5) -> list[tuple[Item, ItemAssessment]]:
+    """The highest-priority readable stories: by relevance score, then (for ties) IoG's core themes first
+    and secondary interests last, then stories with more text for the editor to work from. Up to
+    `research_slots` places go to the best items from `research_sources` (SSIR, CEP and the like) even
+    when news outscored them, so real research isn't crowded out by a busy news week."""
     weight = {t["id"]: {"core": 1, "secondary": -1}.get(t.get("priority"), 0) for t in (topics or [])}
     by_id = {i.id: i for i in items}
-    keep = [(by_id[a.id], a) for a in assessments if a.section != "none" and a.relevance >= min_relevance and a.id in by_id]
+    keep = [(by_id[a.id], a) for a in assessments if a.section != "none" and a.relevance >= min_relevance
+            and a.id in by_id and readable(by_id[a.id])]
+    research = [(by_id[a.id], a) for a in assessments if a.section != "none" and a.id in by_id
+                and by_id[a.id].source_id in research_sources and a.relevance >= research_min_relevance
+                and readable(by_id[a.id])]
     keep.sort(key=lambda p: (p[1].relevance, max((weight.get(t, 0) for t in p[1].topics), default=0),
                              min(len(p[0].summary), 600)), reverse=True)
     # A big story (Buffett's death drew ~30 outlets in one week) would otherwise fill every slot with the
@@ -258,6 +293,21 @@ def pick_top(items: list[Item], assessments: list[ItemAssessment], min_relevance
             picked.append(pair)
             if len(picked) == limit:
                 break
+    # Reserve the research slots: swap in the best research items in place of the lowest-ranked others.
+    research.sort(key=lambda p: (p[1].relevance, min(len(p[0].summary), 600)), reverse=True)
+    have = sum(1 for p in picked if p[0].source_id in research_sources)
+    for pair in research:
+        if have >= research_slots:
+            break
+        if any(p[0].id == pair[0].id for p in picked):
+            continue
+        if len(picked) >= limit:
+            drop = next((p for p in reversed(picked) if p[0].source_id not in research_sources), None)
+            if drop is None:
+                break
+            picked.remove(drop)
+        picked.append(pair)
+        have += 1
     return picked
 
 

@@ -45,6 +45,10 @@ llm:
   editor_model: claude-opus-5-5    # writes the final brief from the top items
   max_items_in_brief: 12            # the highest-scoring stories go to the editor; the brief never has more
   min_relevance: 6                 # 0-10; items below this are dropped
+  # Every story must have real article text and a direct link (llm.MIN_TEXT): Google News items are
+  # headline-only redirects, so they can show a story is big but are never used to write or cite one.
+  research_sources: [ssir, cep, givingusa, givingtuesday, independentsector, npq, apnorc]
+  research_slots: 2                # up to 2 places reserved for the best research from those sources (score 5+)
 
 sources:
   - id: npq

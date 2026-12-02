@@ -80,14 +80,18 @@ def main() -> int:
     fresh = [a for a in assessments if a.id not in covered]
     if len(fresh) < len(assessments):
         log.info("Skipping %d stories already in an earlier brief", len(assessments) - len(fresh))
-    picked = llm.pick_top(items, fresh, cfg["min_relevance"], cfg["max_items_in_brief"], topics)
+    picked = llm.pick_top(items, fresh, cfg["min_relevance"], cfg["max_items_in_brief"], topics,
+                          research_sources=tuple(cfg.get("research_sources", ())),
+                          research_slots=cfg.get("research_slots", 0))
     log.info("%d of %d items kept", len(picked), len(items))
     if not picked:
         log.error("No items passed triage.")
         return 1
 
     log.info("Writing brief with %s (%d earlier weeks for trends)...", cfg["editor_model"], len(past_weeks))
-    brief = llm.compose(provider, cfg["editor_model"], picked, sections, week_of, past_weeks)
+    # Trend evidence comes only from stories with a direct link to the source, never a Google News headline.
+    trend_weeks = [{**w, "items": [i for i in w["items"] if "news.google.com" not in i.get("url", "")]} for w in past_weeks]
+    brief = llm.compose(provider, cfg["editor_model"], picked, sections, week_of, trend_weeks)
 
     log.info("Editor returned %d takeaways, %d trends, %d sections with %d entries", len(brief.takeaways),
              len(brief.trends), len(brief.sections), sum(len(s.entries) for s in brief.sections))
@@ -125,6 +129,7 @@ def main() -> int:
     return 0
 
 
+THIN = re.compile(r"only (?:the |a )?headline|(?:details|amounts?|specifics) (?:are|were|is) not (?:yet )?(?:available|given|provided)|(?:item|items|listing|available text) (?:does|do) not (?:say|give|include)", re.I)
 MIN_STORIES = 4        # a brief with fewer stories (or no takeaways) never reaches Mailchimp
 MIN_TREND_STORIES = 3
 MIN_TREND_WEEKS = 2
@@ -154,6 +159,10 @@ def render(brief: llm.Brief, sections: list[dict], items, past_weeks: list[dict]
                 continue
             if e.id in covered:
                 log.warning("Dropping entry %r: already in an earlier brief", e.headline)
+                continue
+            if "news.google.com" in item.url or THIN.search(e.body):
+                # Never send readers through a redirect, or a story the writer admits it couldn't read.
+                log.warning("Dropping entry %r: redirect link or written from a headline", e.headline)
                 continue
             placed.add(e.id)
             entries.append({"id": e.id, "anchor": f"story-{len(placed)}", "headline": e.headline, "body": e.body,
