@@ -87,6 +87,7 @@ sources:
     name: Center for Effective Philanthropy
     type: rss
     url: https://cep.org/feed/
+    strip_bylines: true   # its feed glues author names onto titles ("...OrganizationsAmy Celep CEO")
 
   - id: alliance
     name: Alliance Magazine

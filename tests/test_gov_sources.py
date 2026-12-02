@@ -68,3 +68,11 @@ def test_irs_page_without_releases_is_reported_as_a_failure(monkeypatch):
         transport=httpx.MockTransport(lambda req: httpx.Response(200, text="<html>redesigned</html>"))))
     _, results = sources.collect({"fetch_articles": False, "sources": [{"id": "irs_news", "name": "IRS", "type": "irs_news"}]}, NOW)
     assert not results[0].ok and "layout" in results[0].error
+
+
+def test_strip_byline_cuts_glued_author_names_only():
+    assert sources.strip_byline("The Case for Pooled Funds in a Time of DisruptionOtha Cole Co-Director, Nonprofit Sustainability "
+                                "Initiative") == "The Case for Pooled Funds in a Time of Disruption"
+    assert sources.strip_byline("Does the Nonprofit Sector Actually Have a ‘Narrative Problem?’Phil Buchanan President, CEP") \
+        == "Does the Nonprofit Sector Actually Have a ‘Narrative Problem?’"
+    assert sources.strip_byline("Is Yours a Learning Philanthropy?") == "Is Yours a Learning Philanthropy?"

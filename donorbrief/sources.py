@@ -62,6 +62,17 @@ def clean_text(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()[:SUMMARY_CHARS]
 
 
+BYLINE = re.compile(r"(?<=[a-z?!’'\")\]])(?=[A-Z][a-zà-ÿ]+[ ,])")
+
+
+def strip_byline(title: str) -> str:
+    """Some feeds (CEP's) glue the authors onto the title with no space: "...OrganizationsAmy Celep CEO, ...".
+    Cut at the first place a lowercase letter or closing punctuation runs straight into a capitalized name.
+    Only for sources marked `strip_bylines`, since real titles can contain words like "GivingTuesday"."""
+    m = BYLINE.search(title)
+    return title[:m.start()].strip() if m else title
+
+
 def matches_keywords(item: Item, keywords: list[str]) -> bool:
     haystack = f"{item.title} {item.summary}".lower()
     return any(k.lower() in haystack for k in keywords)
@@ -213,6 +224,9 @@ def collect(config: dict, now: Optional[datetime] = None) -> tuple[list[Item], l
                 items = [i for i in items if i.title and i.url and (i.published is None or i.published >= since)]
                 if src.get("keywords"):
                     items = [i for i in items if matches_keywords(i, src["keywords"])]
+                if src.get("strip_bylines"):
+                    for i in items:
+                        i.title = strip_byline(i.title)
                 if src.get("exclude"):   # titles containing any of these are dropped (e.g. routine paperwork notices)
                     items = [i for i in items if not any(x.lower() in i.title.lower() for x in src["exclude"])]
                 all_items.extend(items)
