@@ -441,3 +441,22 @@ def test_scheduled_runs_build_only_one_brief_per_week(tmp_path, monkeypatch):
     assert run_main(tmp_path, monkeypatch, full_brief, ["--once-per-week"]) == (0, False)
     # ...while a deliberate manual run still works.
     assert run_main(tmp_path, monkeypatch, full_brief) == (0, True)
+
+
+def test_pick_top_keeps_at_most_two_items_per_story():
+    titles = ["Warren Buffett, investor who gave the biggest gift in history, dies at 96",
+              "Warren Buffett, billionaire businessman and philanthropist, dies at 96",
+              "Billionaire investor, philanthropist Warren Buffett dies at 96",
+              "Warren Buffett, legendary investor and philanthropist, dies at the age of 96",
+              "MacKenzie Scott gives $20 million to the Heard Museum",
+              "IRS: people who don't itemize can deduct cash gifts in 2026"]
+    its = [item(t, f"https://e.org/{n}") for n, t in enumerate(titles)]
+    a = [llm.ItemAssessment(id=i.id, relevance=10 - n if n < 4 else 6, section="sector", summary="", why_it_matters="",
+                            topics=[], emerging_topic="") for n, i in enumerate(its)]
+    picked = [i.title for i, _ in llm.pick_top(its, a, min_relevance=6, limit=4)]
+    assert picked == titles[:2] + titles[4:]   # two Buffett sources, then the other news, not four Buffett stories
+
+
+def test_different_stories_about_the_same_person_are_not_merged():
+    assert not llm.same_story(llm.headline_words("MacKenzie Scott gives $20 million to the Heard Museum"),
+                              llm.headline_words("MacKenzie Scott gives $8 million to Achieve Atlanta"))

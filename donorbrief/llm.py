@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import logging
+import re
 from typing import Literal, Optional, Type, TypeVar
 
 import yaml
@@ -242,7 +243,41 @@ def pick_top(items: list[Item], assessments: list[ItemAssessment], min_relevance
     keep = [(by_id[a.id], a) for a in assessments if a.section != "none" and a.relevance >= min_relevance and a.id in by_id]
     keep.sort(key=lambda p: (p[1].relevance, max((weight.get(t, 0) for t in p[1].topics), default=0),
                              min(len(p[0].summary), 600)), reverse=True)
-    return keep[:limit]
+    # A big story (Buffett's death drew ~30 outlets in one week) would otherwise fill every slot with the
+    # same event, which the editor then merges into one entry. Keep at most MAX_PER_STORY items per event.
+    picked: list[tuple[Item, ItemAssessment]] = []
+    seen: list[list[set[str]]] = []
+    for pair in keep:
+        words = headline_words(pair[0].title)
+        group = next((g for g in seen if any(same_story(words, w) for w in g)), None)
+        if group is None:
+            group = []
+            seen.append(group)
+        group.append(words)
+        if len(group) <= MAX_PER_STORY:
+            picked.append(pair)
+            if len(picked) == limit:
+                break
+    return picked
+
+
+MAX_PER_STORY = 2   # a second source lets the editor pick the better one
+_STOP = set("a an and the of to in on for at by with as is are was were be from that this its it his her their "
+            "new after before over has have who what how why says said "
+            # words in nearly every giving headline, so they say nothing about which story it is
+            "give gives gave giving gift gifts donate donates donated donation million billion".split())
+
+
+def headline_words(title: str) -> set[str]:
+    """Distinctive words of a headline, crudely stemmed (first five letters), for spotting the same story."""
+    t = re.sub(r"[’']s\b", "", title.lower())
+    return {w[:5] for w in re.findall(r"[a-z0-9]+", t) if w not in _STOP and (len(w) > 2 or w.isdigit())}
+
+
+def same_story(a: set[str], b: set[str]) -> bool:
+    """Two headlines about one event: at least three shared words, covering half of the shorter one."""
+    shared = a & b
+    return len(shared) >= 3 and len(shared) / min(len(a), len(b)) >= 0.5
 
 
 def find_item(items: list[Item], item_id: str) -> Optional[Item]:
