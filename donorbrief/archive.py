@@ -65,7 +65,32 @@ def build(archive: Path, out: Path) -> int:
             older = briefs[i + 1] if i + 1 < len(briefs) else None
             html = page.render(brief=b, newer=newer, older=older)
         (out / b["slug"] / "index.html").write_text(html)
+    build_previews(ROOT / "previews", out)
     return len(briefs)
+
+
+PREVIEW_BANNER = (
+    '<div style="max-width:600px;margin:0 auto;padding:14px 16px;font:14px/1.45 -apple-system,Segoe UI,Arial,sans-serif;'
+    'color:#334155"><b style="color:#0F172A">DonorBrief draft · not yet sent.</b> This is the draft waiting for IoG '
+    'staff review. Links go to the original sources.</div>'
+)
+
+
+def build_previews(previews: Path, out: Path) -> int:
+    """Drafts shared before sending: previews/<date>/email.html becomes /preview/<date>/, with a draft banner.
+    They are not listed on the archive index and ask search engines not to index them."""
+    count = 0
+    for folder in sorted(p for p in previews.iterdir() if p.is_dir()) if previews.exists() else []:
+        date.fromisoformat(folder.name[:10])
+        email = (folder / "email.html").read_text()
+        email = re.sub(r"(<head[^>]*>)", r'\1<meta name="robots" content="noindex">', email, count=1)
+        m = re.search(r"<body[^>]*>", email)
+        email = email[:m.end()] + PREVIEW_BANNER + email[m.end():] if m else PREVIEW_BANNER + email
+        dest = out / "preview" / folder.name
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "index.html").write_text(email)
+        count += 1
+    return count
 
 
 def main() -> int:
