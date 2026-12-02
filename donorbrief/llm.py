@@ -134,9 +134,10 @@ def triage(provider, model: str, items: list[Item], sections: list[dict],
         f"{AUDIENCE}\n\nYou are screening this week's raw items. For every item, judge relevance to that "
         "audience, assign a section, and summarize it using only what the item text says. Don't add facts. "
         "Score low (0-3) for items that only mention a keyword in passing (organ donors, unrelated "
-        "'foundation' uses), event listings, ads, and job posts. Impact investing and volunteering are "
-        "secondary interests: score them in the middle (4-6) unless the story is directly about "
-        "philanthropy, foundations, or generosity or is unusually significant. Routine corporate ESG "
+        "'foundation' uses), event listings, ads, and job posts. Impact investing is a secondary "
+        "interest: score it in the middle (4-6) unless the story is directly about philanthropy, "
+        "foundations, or generosity or is unusually significant. Volunteering, everyday giving and "
+        "generosity beyond the very wealthy are part of IoG's mission: score them on their merits. Routine corporate ESG "
         "news is not relevant. Practical how-to advice (fundraising tactics, donor tax-planning tips, "
         "year-end giving checklists) is low interest: score it 2-4 unless it reports new data or a "
         "significant change. A study, survey or data finding counts only when the item names who did it "
@@ -225,6 +226,10 @@ def compose(provider, model: str, picked: list[tuple[Item, ItemAssessment]], sec
         "provided, described by what it found and who did it. Never feature a study known only through a "
         "news headline.\n"
         "- Each story appears once in the whole brief.\n"
+        "- Keep the brief's balance: big gifts and wealthy donors are real news and belong in it, but IoG "
+        "cares about generosity in general. When a qualifying item is about everyday givers, volunteering, "
+        "giving circles or research on why people give, include it, and don't let stories about the very "
+        "wealthy fill most of the brief.\n"
         "- why_it_matters names a concrete consequence for funders, donors or nonprofits; if you can't, "
         "leave it empty.\n\n"
         "Never repeat a story from an earlier brief. Stories marked already_in_a_previous_brief must not "
@@ -276,7 +281,10 @@ def pick_top(items: list[Item], assessments: list[ItemAssessment], min_relevance
     research = [(by_id[a.id], a) for a in assessments if a.section != "none" and a.id in by_id
                 and by_id[a.id].source_id in research_sources and a.relevance >= research_min_relevance
                 and readable(by_id[a.id])]
-    keep.sort(key=lambda p: (p[1].relevance, max((weight.get(t, 0) for t in p[1].topics), default=0),
+    # IoG's core themes (democratizing giving, generosity research...) get a one-point nudge in ranking only:
+    # it never lets a story in that didn't qualify, so the week's major news still leads.
+    nudge = lambda a: 1 if any(weight.get(t, 0) > 0 for t in a.topics) else 0
+    keep.sort(key=lambda p: (p[1].relevance + nudge(p[1]), max((weight.get(t, 0) for t in p[1].topics), default=0),
                              min(len(p[0].summary), 600)), reverse=True)
     # A big story (Buffett's death drew ~30 outlets in one week) would otherwise fill every slot with the
     # same event, which the editor then merges into one entry. Keep at most MAX_PER_STORY items per event.

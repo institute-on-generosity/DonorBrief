@@ -48,7 +48,6 @@ topics:
 
   # Secondary interests: tracked, but not core to the brief
   - id: volunteering-civic
-    priority: secondary
     description: Volunteering, civic participation, mutual aid, everyday generosity.
   - id: impact-investing
     priority: secondary

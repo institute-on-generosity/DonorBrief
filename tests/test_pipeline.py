@@ -360,7 +360,7 @@ def test_triage_keeps_only_known_topics_and_history_saves_them(tmp_path):
 
     (a,) = llm.triage(Fake(), "m", [i], [], topics)
     assert a.topics == ["donor-advised-funds", "charitable-tax-policy"] and a.emerging_topic == "DAF payout rules"
-    assert "donor-advised-funds: DAFs" in seen["system"] and "secondary interests" in seen["system"]
+    assert "donor-advised-funds: DAFs" in seen["system"] and "secondary interest" in seen["system"] and "everyday giving" in seen["system"]
     assert "how-to advice" in seen["system"] and "women in philanthropy" in seen["system"]
     history.record(tmp_path, "2026-10-12", [i], [a])
     saved = history.load_recent(tmp_path, before="2026-10-19")[0]["items"][0]
@@ -480,3 +480,17 @@ def test_thin_writing_is_caught():
     assert main.THIN.search("The item includes only the headline, so details are not yet available.")
     assert main.THIN.search("The listing does not say who sponsored the bill.")
     assert not main.THIN.search("The Chronicle of Philanthropy reports the gift was the largest on record.")
+
+
+def test_core_iog_themes_get_a_small_ranking_nudge_only():
+    topics = [{"id": "democratizing-giving", "priority": "core"}]
+    big, every, weak = (item(t, f"https://e.org/{n}") for n, t in enumerate(["Billionaire gift", "More first-time givers", "Weak"]))
+    mk = lambda i, rel, tags: llm.ItemAssessment(id=i.id, relevance=rel, section="sector", summary="", why_it_matters="",
+                                                 topics=tags, emerging_topic="")
+    a = [mk(big, 9, []), mk(every, 7, ["democratizing-giving"]), mk(weak, 5, ["democratizing-giving"])]
+    picked = [i.title for i, _ in llm.pick_top([big, every, weak], a, min_relevance=6, limit=3, topics=topics)]
+    assert picked == ["Billionaire gift", "More first-time givers"]   # a stronger story still leads
+    assert "Weak" not in picked                                       # the nudge never lets a story qualify
+    a[0] = mk(big, 8, [])   # one point apart: the IoG theme wins the tie
+    picked = [i.title for i, _ in llm.pick_top([big, every, weak], a, min_relevance=6, limit=3, topics=topics)]
+    assert picked == ["More first-time givers", "Billionaire gift"]
