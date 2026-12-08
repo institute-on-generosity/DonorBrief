@@ -35,7 +35,8 @@ def load_briefs(archive: Path) -> list[dict]:
             sent_on = date.fromisoformat(meta["sent_at"][:10])
             briefs.append({"slug": slug, "subject": meta["subject"], "intro": meta.get("preview_text", ""),
                            "week_of": f"{sent_on:%B} {sent_on.day}, {sent_on.year}", "email": folder / "email.html",
-                           "count": len(meta.get("stories", []))})
+                           "count": len(meta.get("stories", [])),
+                           "campaign_id": meta.get("campaign_id")})
         elif (folder / "rendered.json").exists():
             data = json.loads((folder / "rendered.json").read_text())
             data["slug"] = slug
@@ -53,8 +54,10 @@ def with_nav(email_html: str) -> str:
 def build(archive: Path, out: Path) -> int:
     env = Environment(loader=FileSystemLoader(Path(__file__).parent / "templates"), autoescape=True)
     briefs = load_briefs(archive)
+    drafts = load_previews(ROOT / "previews", {b.get("campaign_id") for b in briefs})
+    listed = sorted(briefs + drafts, key=lambda b: b["slug"], reverse=True)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "index.html").write_text(env.get_template("archive_index.html.j2").render(briefs=briefs))
+    (out / "index.html").write_text(env.get_template("archive_index.html.j2").render(briefs=listed))
     page = env.get_template("archive_brief.html.j2")
     for i, b in enumerate(briefs):
         (out / b["slug"]).mkdir(exist_ok=True)
@@ -71,21 +74,37 @@ def build(archive: Path, out: Path) -> int:
 
 PREVIEW_BANNER = (
     '<div style="max-width:600px;margin:0 auto;padding:14px 16px;font:14px/1.45 -apple-system,Segoe UI,Arial,sans-serif;'
-    'color:#334155"><b style="color:#0F172A">DonorBrief draft · not yet sent.</b> This is the draft waiting for IoG '
-    'staff review. Links go to the original sources.</div>'
+    'color:#334155"><b style="color:#0F172A">DonorBrief draft · not sent to readers.</b> Prepared for IoG staff '
+    'review. Links go to the original sources.</div>'
 )
+
+
+def load_previews(previews: Path, sent_ids: set) -> list[dict]:
+    """Drafts with a meta.json, listed on the index as not sent; a draft whose campaign was later sent is left out
+    (the sent copy is listed instead)."""
+    drafts = []
+    for meta_file in sorted(previews.glob("*/meta.json")) if previews.exists() else []:
+        meta = json.loads(meta_file.read_text())
+        if meta.get("campaign_id") in sent_ids:
+            continue
+        d = date.fromisoformat(meta_file.parent.name[:10])
+        drafts.append({"slug": meta_file.parent.name, "href": f"preview/{meta_file.parent.name}/", "draft": True,
+                       "subject": meta["subject"], "intro": meta.get("preview_text", ""),
+                       "week_of": f"{d:%B} {d.day}, {d.year}"})
+    return drafts
 
 
 def build_previews(previews: Path, out: Path) -> int:
     """Drafts shared before sending: previews/<date>/email.html becomes /preview/<date>/, with a draft banner.
-    They are not listed on the archive index and ask search engines not to index them."""
+    Those with a meta.json are listed on the archive index as drafts; all ask search engines not to index them."""
     count = 0
     for folder in sorted(p for p in previews.iterdir() if p.is_dir()) if previews.exists() else []:
         date.fromisoformat(folder.name[:10])
         email = (folder / "email.html").read_text()
         email = re.sub(r"(<head[^>]*>)", r'\1<meta name="robots" content="noindex">', email, count=1)
         m = re.search(r"<body[^>]*>", email)
-        email = email[:m.end()] + PREVIEW_BANNER + email[m.end():] if m else PREVIEW_BANNER + email
+        top = NAV.replace('href="../"', 'href="../../"') + PREVIEW_BANNER
+        email = email[:m.end()] + top + email[m.end():] if m else top + email
         dest = out / "preview" / folder.name
         dest.mkdir(parents=True, exist_ok=True)
         (dest / "index.html").write_text(email)

@@ -69,6 +69,8 @@ To sync by hand: `.venv/bin/python -m donorbrief.sent` (needs `MAILCHIMP_API_KEY
 .venv/bin/python -m donorbrief.archive   # writes site/
 ```
 
+Weeks whose draft was never sent are listed too, marked "Draft · not sent": `.venv/bin/python -m donorbrief.previews` saves the newest DonorBrief draft of each week from Mailchimp (read-only) to `previews/<date>/`, served at `/preview/<date>/` with a draft banner and noindex. Once a week's campaign is sent, its sent copy replaces the draft on the index.
+
 `site/` is plain HTML. It is live at **https://donorbrief.vercel.app**: the Vercel project `donorbrief` builds it with `vercel.json` and redeploys whenever `main` changes, including the weekly workflow's commits to `archive/`. `.vercelignore` uploads only `donorbrief/`, `archive/` and `vercel.json`, so keys, drafts and history never leave the repository.
 
 ## Checking quality
