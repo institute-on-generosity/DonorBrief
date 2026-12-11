@@ -138,6 +138,9 @@ def build_previews(previews: Path, out: Path) -> int:
         date.fromisoformat(folder.name[:10])
         email = (folder / "email.html").read_text()
         email = re.sub(r"(<head[^>]*>)", r'\1<meta name="robots" content="noindex">', email, count=1)
+        # Drafts were never sent, so their footer's review-before-sending line isn't true here.
+        email = email.replace("AI-drafted from public sources and reviewed by Institute on Generosity staff before sending.",
+                              "Written with AI from public news sources. Every story links to where it came from.")
         m = re.search(r"<body[^>]*>", email)
         top = NAV.replace('href="../"', 'href="../../"') + PREVIEW_BANNER
         email = email[:m.end()] + top + email[m.end():] if m else top + email

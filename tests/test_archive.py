@@ -33,3 +33,14 @@ def test_index_lists_one_brief_per_week_preferring_the_sent_one(tmp_path, monkey
     assert "Wednesday redo" in index and "Monday draft" not in index
     assert 'name="tags" value="838"' in index and "nombot.vercel.app" in index
     assert (tmp_path / "site" / "preview" / "2026-11-30" / "index.html").exists()   # its page still works
+
+
+def test_draft_pages_drop_the_reviewed_before_sending_line(tmp_path):
+    from donorbrief import archive
+    folder = tmp_path / "previews" / "2026-11-02"
+    folder.mkdir(parents=True)
+    (folder / "email.html").write_text("<html><head></head><body>AI-drafted from public sources and reviewed by "
+                                       "Institute on Generosity staff before sending.</body></html>")
+    archive.build_previews(tmp_path / "previews", tmp_path / "site")
+    page = (tmp_path / "site" / "preview" / "2026-11-02" / "index.html").read_text()
+    assert "reviewed by" not in page and "Written with AI" in page
