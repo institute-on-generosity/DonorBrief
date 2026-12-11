@@ -13,16 +13,42 @@ import argparse
 import json
 import re
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Mailchimp's hosted sign-up form for the IoG audience. The hidden `tags` field (838 = "DonorBrief signup")
+# puts new readers on the list the weekly brief is sent to (config/sources.yaml: mailchimp.send_to_tag).
+SIGNUP = {
+    "action": "https://instituteongenerosity.us22.list-manage.com/subscribe/post?u=cc7736b8a45b35fe41b7ffccc&id=f0f2f5193b",
+    "honeypot": "b_cc7736b8a45b35fe41b7ffccc_f0f2f5193b",
+    "tag_id": 838,
+}
+
+# Other free tools from the Institute on Generosity, linked in the site footer.
+IOG_TOOLS = [
+    {"name": "Open Philanthropy Advisor", "url": "https://open-philanthropy-advisor.vercel.app",
+     "about": "Talk through your giving and leave with a plan."},
+    {"name": "PhilWiki", "url": "https://nombot.vercel.app/", "about": "Look up funders, nonprofits and giving data."},
+    {"name": "Philanthropy Map", "url": "https://philanthromap.vercel.app/", "about": "See who gives where, on a map."},
+]
+
+
+def monday(d: date) -> date:
+    return d - timedelta(days=d.weekday())
+
+
+def week_label(d: date) -> str:
+    m = monday(d)
+    return f"Week of {m:%B} {m.day}, {m.year}"
+
 
 NAV = ('<div style="background:#000;padding:12px 16px;font-family:\'DM Sans\',Arial,sans-serif;font-size:13px;">'
-       '<a href="../" style="color:#00BFFF;text-decoration:none;font-weight:700;">&larr; All DonorBrief issues</a></div>')
+       '<a href="../" style="color:#00BFFF;text-decoration:none;font-weight:700;">&larr; All DonorBrief issues</a>'
+       '<a href="../#subscribe" style="float:right;color:#FFFFFF;text-decoration:none;font-weight:700;">Get it by email &rarr;</a></div>')
 
 
 def load_briefs(archive: Path) -> list[dict]:
@@ -34,15 +60,25 @@ def load_briefs(archive: Path) -> list[dict]:
             meta = json.loads((folder / "meta.json").read_text())
             sent_on = date.fromisoformat(meta["sent_at"][:10])
             briefs.append({"slug": slug, "subject": meta["subject"], "intro": meta.get("preview_text", ""),
-                           "week_of": f"{sent_on:%B} {sent_on.day}, {sent_on.year}", "email": folder / "email.html",
+                           "week_of": week_label(sent_on), "week": monday(sent_on), "email": folder / "email.html",
                            "count": len(meta.get("stories", [])),
                            "campaign_id": meta.get("campaign_id")})
         elif (folder / "rendered.json").exists():
             data = json.loads((folder / "rendered.json").read_text())
             data["slug"] = slug
+            data["week"] = monday(date.fromisoformat(slug[:10]))
             data["count"] = sum(len(s["entries"]) for s in data["sections"])
             briefs.append(data)
     return briefs
+
+
+def one_per_week(items: list[dict]) -> list[dict]:
+    """The index lists one brief per week (weeks start Monday), newest first: the sent one if there is
+    one, otherwise the newest draft. Other copies keep their pages but drop off the index."""
+    best: dict[date, dict] = {}
+    for b in sorted(items, key=lambda b: (not b.get("draft"), b["slug"])):
+        best[b["week"]] = b   # later wins: sent beats draft, then newer beats older
+    return [best[w] for w in sorted(best, reverse=True)]
 
 
 def with_nav(email_html: str) -> str:
@@ -55,9 +91,10 @@ def build(archive: Path, out: Path) -> int:
     env = Environment(loader=FileSystemLoader(Path(__file__).parent / "templates"), autoescape=True)
     briefs = load_briefs(archive)
     drafts = load_previews(ROOT / "previews", {b.get("campaign_id") for b in briefs})
-    listed = sorted(briefs + drafts, key=lambda b: b["slug"], reverse=True)
+    listed = one_per_week(briefs + drafts)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "index.html").write_text(env.get_template("archive_index.html.j2").render(briefs=listed))
+    (out / "index.html").write_text(env.get_template("archive_index.html.j2").render(
+        briefs=listed, signup=SIGNUP, tools=IOG_TOOLS))
     page = env.get_template("archive_brief.html.j2")
     for i, b in enumerate(briefs):
         (out / b["slug"]).mkdir(exist_ok=True)
@@ -74,8 +111,7 @@ def build(archive: Path, out: Path) -> int:
 
 PREVIEW_BANNER = (
     '<div style="max-width:600px;margin:0 auto;padding:14px 16px;font:14px/1.45 -apple-system,Segoe UI,Arial,sans-serif;'
-    'color:#334155"><b style="color:#0F172A">DonorBrief draft · not sent to readers.</b> Prepared for IoG staff '
-    'review. Links go to the original sources.</div>'
+    'color:#334155">This issue was posted here but not emailed. Every story links to its original source.</div>'
 )
 
 
@@ -90,7 +126,7 @@ def load_previews(previews: Path, sent_ids: set) -> list[dict]:
         d = date.fromisoformat(meta_file.parent.name[:10])
         drafts.append({"slug": meta_file.parent.name, "href": f"preview/{meta_file.parent.name}/", "draft": True,
                        "subject": meta["subject"], "intro": meta.get("preview_text", ""),
-                       "week_of": f"{d:%B} {d.day}, {d.year}"})
+                       "week_of": week_label(d), "week": monday(d)})
     return drafts
 
 

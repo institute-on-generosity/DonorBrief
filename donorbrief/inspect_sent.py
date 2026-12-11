@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 import yaml
 
-from .mailchimp import MailchimpError, api
+from .mailchimp import MailchimpError, api, send_tags
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def main() -> int:
     key = os.environ["MAILCHIMP_API_KEY"].strip()
     cfg = yaml.safe_load((ROOT / "config" / "sources.yaml").read_text())["mailchimp"]
-    audience, tag = cfg["audience_id"], cfg["send_to_tag"]
+    audience, tag = cfg["audience_id"], send_tags(cfg)[0]
     rows = [r for r in csv.DictReader(io.StringIO(os.environ.get("CONTACTS_CSV", ""))) if r.get("Email Address")]
     with httpx.Client() as client:
         call = api(client, key)

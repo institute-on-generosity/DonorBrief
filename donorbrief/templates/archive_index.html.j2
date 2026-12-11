@@ -9,16 +9,65 @@
 .list h2 { font-size: 22px; line-height: 1.25; margin: 0 0 6px; }
 .list p { margin: 0; font-size: 14.5px; color: var(--quiet); }
 .list .date { color: var(--dark-blue); padding-top: 6px; }
-.draft { display: block; margin-top: 6px; color: var(--quiet); }
+.signup { margin-top: 24px; max-width: 520px; }
+.signup label { display: block; font-weight: 700; font-size: 14.5px; margin-bottom: 8px; }
+.signup .row { display: flex; gap: 8px; }
+.signup input[type=email] { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 11px 12px; border: 1px solid var(--black); border-radius: 3px; background: var(--white); }
+.signup button { font: inherit; font-size: 14px; font-weight: 700; padding: 11px 18px; border: 0; border-radius: 3px; background: var(--black); color: var(--white); cursor: pointer; }
+.signup button:hover { background: var(--dark-blue); }
+.signup .hp { position: absolute; left: -5000px; }
+.signup .note { margin-top: 8px; font-size: 13px; color: rgba(0,0,0,.7); }
+.signup .msg { margin-top: 8px; font-size: 14.5px; font-weight: 700; }
+@media (max-width: 600px) { .signup .row { flex-direction: column; } }
 .empty { padding: 40px 0; color: var(--quiet); }
 @media (max-width: 600px) { .list a { grid-template-columns: 1fr; gap: 6px; } .list .date { padding-top: 0; } }
+{% endblock %}
+{% block scripts %}
+<script>
+// Sign up without leaving the page: Mailchimp's form also answers as JSONP at /subscribe/post-json.
+// If that fails, the form falls back to a normal post, which opens Mailchimp's page in a new tab.
+(function () {
+  var form = document.getElementById("subscribe"); if (!form) return;
+  var msg = form.querySelector(".msg");
+  form.addEventListener("submit", function (e) {
+    var email = form.EMAIL.value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { e.preventDefault(); msg.textContent = "Please enter a full email address."; return; }
+    e.preventDefault();
+    var cb = "db_signup_" + Date.now(), s = document.createElement("script");
+    var done = false, timer = setTimeout(function () { if (!done) { cleanup(); form.submit(); } }, 8000);
+    function cleanup() { done = true; clearTimeout(timer); delete window[cb]; s.remove(); }
+    window[cb] = function (r) {
+      cleanup();
+      if (r.result === "success") { msg.textContent = "You're signed up. Your first DonorBrief arrives Monday."; form.EMAIL.value = ""; }
+      else if (/already subscribed/i.test(r.msg || "")) { msg.textContent = "You're already on our list. Thanks!"; }
+      else { msg.textContent = "That didn't work. Please check the address and try again."; }
+    };
+    var data = new FormData(form), q = [];
+    data.forEach(function (v, k) { q.push(encodeURIComponent(k) + "=" + encodeURIComponent(v)); });
+    s.src = form.action.replace("/subscribe/post?", "/subscribe/post-json?") + "&" + q.join("&") + "&c=" + cb;
+    s.onerror = function () { if (!done) { cleanup(); form.submit(); } };
+    document.body.appendChild(s);
+  });
+})();
+</script>
 {% endblock %}
 {% block content %}
 <section class="hero">
   <div class="wrap">
     <span class="tag">Archive</span>
     <h1>DonorBrief</h1>
-    <p>A weekly briefing on what changed in philanthropy, nonprofits and generosity research, from the Institute on Generosity.</p>
+    <p>A short weekly email on what changed in giving, nonprofits and generosity research. From the Institute on Generosity. Free.</p>
+    <form class="signup" id="subscribe" action="{{ signup.action }}" method="post" target="_blank" novalidate>
+      <label for="email">Get DonorBrief every Monday</label>
+      <div class="row">
+        <input type="email" name="EMAIL" id="email" placeholder="you@example.org" autocomplete="email" required>
+        <input type="hidden" name="tags" value="{{ signup.tag_id }}">
+        <div class="hp" aria-hidden="true"><input type="text" name="{{ signup.honeypot }}" tabindex="-1" value=""></div>
+        <button type="submit">Sign up</button>
+      </div>
+      <p class="note">One email a week. Unsubscribe any time.</p>
+      <p class="msg" role="status" aria-live="polite"></p>
+    </form>
   </div>
 </section>
 <main class="wrap">
@@ -27,7 +76,7 @@
   <ul class="list">
     {% for b in briefs %}
     <li><a href="{{ b.href or b.slug ~ '/' }}">
-      <div class="eyebrow date">{{ b.week_of }}{% if b.draft %}<span class="draft">Draft · not sent</span>{% endif %}</div>
+      <div class="eyebrow date">{{ b.week_of }}</div>
       <div>
         <h2>{{ b.subject }}</h2>
         <p>{{ b.intro|truncate(180) }}</p>
@@ -36,7 +85,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="empty">The first brief will appear here once it's sent.</p>
+  <p class="empty">The first issue will appear here once it's sent.</p>
   {% endif %}
 </main>
 {% endblock %}

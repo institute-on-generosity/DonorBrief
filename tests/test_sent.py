@@ -77,7 +77,7 @@ def test_sync_archives_what_was_sent_and_corrects_history(tmp_path):
     # The public archive publishes the sent email itself, with a way back to the index.
     assert archive.build(tmp_path / "archive", tmp_path / "site") == 1
     index = (tmp_path / "site" / "index.html").read_text()
-    assert "Ford narrows its focus" in index and "November 17, 2026" in index
+    assert "Ford narrows its focus" in index and "Week of November 16, 2026" in index
     page = (tmp_path / "site" / "2026-11-17" / "index.html").read_text()
     assert "All DonorBrief issues" in page and "Kept" in page
 

@@ -206,6 +206,8 @@ def compose(provider, model: str, picked: list[tuple[Item, ItemAssessment]], sec
         "Writing rules (adapted from NPR's guidance):\n"
         "- One idea per sentence. Keep the subject close to its verb; avoid long dependent clauses.\n"
         "- Write the way you would say it out loud: plain, everyday words. Repeating a word beats an awkward synonym.\n"
+        "- Aim for an 8th-grade reading level: mostly short sentences (under about 20 words) and common words. "
+        "When a technical term is needed (DAF, 990, excise tax), say what it means in a few words the first time.\n"
         "- At most two numbers per story. Round them (\"about $4 billion\") and give a comparison or context "
         "(\"about four times last year's\"). Don't make readers do math.\n"
         "- Attribute every figure, finding, and claim to its source, with a neutral \"said\" or \"reports\". "

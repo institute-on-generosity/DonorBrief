@@ -121,6 +121,27 @@ def test_tag_limits_recipients_to_tagged_contacts(draft, monkeypatch):
     assert create[2]["recipients"] == {"list_id": "abc123", "segment_opts": {"saved_segment_id": 88}}
 
 
+def test_several_tags_send_to_anyone_on_any_of_them(draft, monkeypatch):
+    monkeypatch.setenv("MAILCHIMP_API_KEY", KEY)
+    cfg = {"mailchimp": {**CFG["mailchimp"], "send_to_tag": ["DonorBrief demo", "DonorBrief signup"]}}
+    calls = []
+    result = mailchimp.deliver(draft, cfg, tag_client(calls, [{"id": 88, "name": "DonorBrief demo", "member_count": 11},
+                                                               {"id": 99, "name": "DonorBrief signup", "member_count": 0}]))
+    assert result["status"] == "draft_created"
+    create = next(c for c in calls if c[0] == "POST" and c[1].endswith("/campaigns"))
+    opts = create[2]["recipients"]["segment_opts"]
+    assert opts["match"] == "any" and [c["value"] for c in opts["conditions"]] == [88, 99]
+
+
+def test_one_missing_tag_of_several_stops_the_draft(draft, monkeypatch):
+    monkeypatch.setenv("MAILCHIMP_API_KEY", KEY)
+    cfg = {"mailchimp": {**CFG["mailchimp"], "send_to_tag": ["DonorBrief demo", "DonorBrief signup"]}}
+    calls = []
+    result = mailchimp.deliver(draft, cfg, tag_client(calls, [{"id": 88, "name": "DonorBrief demo", "member_count": 11}]))
+    assert result["status"] == "failed" and "DonorBrief signup" in result["error"]
+    assert not any(c[0] == "POST" for c in calls)
+
+
 @pytest.mark.parametrize("segments", [[{"id": 7, "name": "Board", "member_count": 9}],
                                       [{"id": 88, "name": "DonorBrief demo", "member_count": 0}]])
 def test_missing_or_empty_tag_never_falls_back_to_whole_audience(draft, monkeypatch, segments):

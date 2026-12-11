@@ -19,7 +19,7 @@ from pathlib import Path
 import httpx
 import yaml
 
-from .mailchimp import MailchimpError, api
+from .mailchimp import MailchimpError, api, send_tags
 
 ROOT = Path(__file__).resolve().parent.parent
 EMAIL = re.compile(r"[^\s@'\"<>]+@[^\s@'\"<>]+")
@@ -57,7 +57,7 @@ def main() -> int:
         print("Need MAILCHIMP_API_KEY")
         return 1
     cfg = yaml.safe_load((ROOT / "config" / "sources.yaml").read_text())["mailchimp"]
-    tag = cfg["send_to_tag"]
+    tag = send_tags(cfg)[0]   # the staff tag (first in the list)
     rows = [r for r in csv.DictReader(io.StringIO(data)) if (r.get("Email Address") or "").strip()]
     with httpx.Client() as client:
         call = api(client, key)

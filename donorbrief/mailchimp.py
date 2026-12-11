@@ -96,21 +96,36 @@ def api(client: httpx.Client, key: str):
     return call
 
 
+def send_tags(cfg: dict) -> list[str]:
+    """The Mailchimp tags a brief goes to: `send_to_tag` may be one tag or a list of tags."""
+    raw = cfg.get("send_to_tag") or []
+    return [t for t in (str(x).strip() for x in ([raw] if isinstance(raw, str) else raw)) if t]
+
+
 def recipients(cfg: dict, call) -> dict:
-    """Who the campaign goes to. With `send_to_tag` set, only contacts carrying that tag; if the tag
-    can't be found or has no one on it, stop rather than ever falling back to the whole audience."""
-    tag = str(cfg.get("send_to_tag") or "").strip()
+    """Who the campaign goes to. With `send_to_tag` set, only contacts carrying that tag (or any of
+    those tags); if a tag can't be found, or no one is on any of them, stop rather than ever falling
+    back to the whole audience."""
+    tags = send_tags(cfg)
     out = {"list_id": cfg["audience_id"]}
-    if not tag:
+    if not tags:
         return out
     found = call("GET", f"/lists/{cfg['audience_id']}/segments?type=static&count=1000&fields=segments.id,segments.name,segments.member_count")
-    match = [s for s in found.get("segments", []) if s.get("name", "").strip().lower() == tag.lower()]
-    if not match:
-        raise MailchimpError(f"Mailchimp tag {tag!r} not found in the audience; not creating a draft "
+    by_name = {s.get("name", "").strip().lower(): s for s in found.get("segments", [])}
+    missing = [t for t in tags if t.lower() not in by_name]
+    if missing:
+        raise MailchimpError(f"Mailchimp tag {missing[0]!r} not found in the audience; not creating a draft "
                              "(it would otherwise go to the whole audience)")
-    if not match[0].get("member_count"):
-        raise MailchimpError(f"Mailchimp tag {tag!r} has no subscribed contacts; not creating a draft")
-    out["segment_opts"] = {"saved_segment_id": match[0]["id"]}
+    match = [by_name[t.lower()] for t in tags]
+    if not any(m.get("member_count") for m in match):
+        raise MailchimpError(f"Mailchimp tag {tags[0]!r} has no subscribed contacts; not creating a draft"
+                             if len(tags) == 1 else f"None of the Mailchimp tags {tags} has subscribed contacts; not creating a draft")
+    if len(match) == 1:
+        out["segment_opts"] = {"saved_segment_id": match[0]["id"]}
+    else:
+        out["segment_opts"] = {"match": "any", "conditions": [
+            {"condition_type": "StaticSegment", "field": "static_segment", "op": "static_is", "value": m["id"]}
+            for m in match]}
     return out
 
 
@@ -139,7 +154,7 @@ def send_time(send_at: str | None, now: datetime) -> datetime | None:
 def send_campaign(cid: str, cfg: dict, call, now: datetime) -> dict:
     """Send or schedule a draft that already exists. Never raises: returns what happened, and
     on any problem leaves the draft for a person to send."""
-    if not str(cfg.get("send_to_tag") or "").strip():
+    if not send_tags(cfg):
         return {"status": "not_sent", "reason": "auto_send needs send_to_tag; it never sends to the whole audience"}
     try:
         checklist = call("GET", f"/campaigns/{cid}/send-checklist")
@@ -266,13 +281,15 @@ def check_connection(config: dict, client: httpx.Client | None = None) -> dict:
             add("Audience", True, f"found: {aud.get('name', '?')}")
         except MailchimpError as e:
             add("Audience", False, str(e))
-        tag = str(cfg.get("send_to_tag") or "").strip()
-        if tag:
+        tags = send_tags(cfg)
+        if tags:
             try:
                 recipients(cfg, call)
                 found = call("GET", f"/lists/{cfg['audience_id']}/segments?type=static&count=1000&fields=segments.name,segments.member_count")
-                n = next(s["member_count"] for s in found["segments"] if s["name"].strip().lower() == tag.lower())
-                add("Tag", True, f"{tag!r} has {n} subscribed contact{'s' if n != 1 else ''}")
+                counts = {s["name"].strip().lower(): s["member_count"] for s in found["segments"]}
+                for tag in tags:
+                    n = counts[tag.lower()]
+                    add("Tag", True, f"{tag!r} has {n} subscribed contact{'s' if n != 1 else ''}")
             except MailchimpError as e:
                 add("Tag", False, str(e))
         else:

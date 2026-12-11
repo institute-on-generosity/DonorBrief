@@ -2,7 +2,7 @@
 
 Weekly AI-generated philanthropic intelligence briefing for the Institute on Generosity (IoG) and the field.
 
-Every Monday a GitHub Action gathers the past week's items from public sources, has an LLM screen and summarize them, and writes a draft brief for IoG staff to review. Nothing is sent to readers without human review.
+Every Monday a GitHub Action gathers the past week's items from public sources, has an LLM screen and summarize them, writes the brief, and sends it through Mailchimp at 8:00am Eastern to IoG staff and everyone who signed up on [donorbrief.vercel.app](https://donorbrief.vercel.app). No one needs to approve it. To go back to staff review before sending, set `mailchimp.auto_send: false` in `config/sources.yaml`.
 
 ## How it works
 
@@ -14,7 +14,7 @@ Every Monday a GitHub Action gathers the past week's items from public sources, 
    - **Last: Looking ahead, what's building.** Up to 3 patterns across weeks, each resting on at least 3 real stories from at least 2 different weeks; the code checks this, computes the counts ("9 stories over 4 weeks"), and links the evidence.
 4. **Render.** The run writes `drafts/<date>/` with `brief.html` (email-ready), `brief.md`, `brief.json`, and `sources.json` (everything fetched, plus each source's health).
 5. **Hand off to Mailchimp.** The draft becomes a Mailchimp draft campaign addressed to the contacts tagged `send_to_tag`, and reviewers get a preview copy by email. By default staff edit and send it in Mailchimp, and DonorBrief never sends it.
-   - **Automatic sending** (`mailchimp.auto_send: true` in `config/sources.yaml`, off by default): DonorBrief sends the campaign itself, or schedules it for `send_at` (US Eastern) when that time is still at least 20 minutes away. If Mailchimp refuses to schedule, it sends right away. It sends only to a tag, never the whole audience, and only once Mailchimp's send checklist passes. Sample runs never send. When it can't send, the draft waits in Mailchimp and the GitHub run fails, which emails the owner. The week's history is saved first, so the second Monday run can't build and send a duplicate. With auto-send on, the email footer no longer says staff reviewed it.
+   - **Automatic sending** (`mailchimp.auto_send: true` in `config/sources.yaml`, on since Dec 14, 2026): DonorBrief sends the campaign itself, or schedules it for `send_at` (US Eastern) when that time is still at least 20 minutes away. If Mailchimp refuses to schedule, it sends right away. It sends only to a tag, never the whole audience, and only once Mailchimp's send checklist passes. Sample runs never send. When it can't send, the draft waits in Mailchimp and the GitHub run fails, which emails the owner. The week's history is saved first, so the second Monday run can't build and send a duplicate. With auto-send on, the email footer no longer says staff reviewed it.
 
 Links in the brief always come from the source data, never from the model: each entry cites an item id, and the code fills in that item's URL.
 
@@ -38,7 +38,7 @@ Each Monday's draft is created in IoG's Mailchimp account as a draft campaign (*
 To connect it:
 1. In Mailchimp, create an API key (**Profile → Extras → API keys**) and add it as the `MAILCHIMP_API_KEY` repository secret.
 2. In [`config/sources.yaml`](config/sources.yaml), under `mailchimp:`, fill in `audience_id` (**Audience → Settings → Audience name and defaults**), `reply_to` (an address verified in Mailchimp) and `test_emails`.
-3. To send to a smaller group, set `send_to_tag` to a Mailchimp tag (now: `DonorBrief demo`). Drafts go only to contacts with that tag; if the tag is missing or empty, no draft is created rather than falling back to the whole audience.
+3. `send_to_tag` lists the Mailchimp tags the brief goes to: now `DonorBrief demo` (IoG staff) and `DonorBrief signup` (people who sign up on the website; the form adds this tag). Anyone with either tag gets it. If a tag is missing, or no one has any of them, no draft is created rather than falling back to the whole audience.
 
 Without the secret, this step is skipped and the draft stays on the run page as before. Once Mailchimp holds the draft, the public run page shows only a pointer to it, not the draft itself.
 
@@ -70,6 +70,8 @@ To sync by hand: `.venv/bin/python -m donorbrief.sent` (needs `MAILCHIMP_API_KEY
 ```
 
 Weeks whose draft was never sent are listed too, marked "Draft · not sent": `.venv/bin/python -m donorbrief.previews` saves the newest DonorBrief draft of each week from Mailchimp (read-only) to `previews/<date>/`, served at `/preview/<date>/` with a draft banner and noindex. Once a week's campaign is sent, its sent copy replaces the draft on the index.
+
+The index lists one issue per week (weeks start Monday): the sent issue if there is one, otherwise that week's newest draft. It has a sign-up form (Mailchimp's hosted form, tagged `DonorBrief signup`) and links to IoG's other free tools. A second workflow, **Sync sent brief to archive**, runs Mondays at 9:37am Eastern so the sent issue shows on the site the same morning.
 
 `site/` is plain HTML. It is live at **https://donorbrief.vercel.app**: the Vercel project `donorbrief` builds it with `vercel.json` and redeploys whenever `main` changes, including the weekly workflow's commits to `archive/`. `.vercelignore` uploads only `donorbrief/`, `archive/` and `vercel.json`, so keys, drafts and history never leave the repository.
 

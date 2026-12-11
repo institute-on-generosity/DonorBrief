@@ -38,6 +38,11 @@ h1 { font-family: var(--font-display); font-weight: 400; font-size: 40px; line-h
 .label { color: var(--dark-blue); padding-bottom: 8px; border-bottom: 1px solid var(--rule); margin: 40px 0 0; }
 h2, h3 { font-family: var(--font-display); font-weight: 400; }
 .meta { font-size: 12.5px; color: var(--meta); }
+.tools-label { color: var(--dark-blue); margin-bottom: 8px; }
+.tools { list-style: none; margin: 0 0 20px; padding: 0; font-size: 14px; color: var(--black); }
+.tools li { margin: 4px 0; }
+.tools a { font-weight: 700; }
+.footer p { margin: 0; }
 .footer { border-top: 1px solid var(--rule); margin-top: 56px; padding: 24px 0 48px; font-size: 12.5px; color: var(--quiet); }
 @media (max-width: 600px) {
   .wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
@@ -60,7 +65,16 @@ h2, h3 { font-family: var(--font-display); font-weight: 400; }
 </header>
 {% block content %}{% endblock %}
 <footer class="wrap footer">
-  DonorBrief is AI-drafted from public sources and reviewed by Institute on Generosity staff before sending.
+  {%- if tools %}
+  <div class="eyebrow tools-label">More free tools from the Institute on Generosity</div>
+  <ul class="tools">
+    {%- for t in tools %}
+    <li><a href="{{ t.url }}">{{ t.name }}</a> &middot; {{ t.about }}</li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  <p>DonorBrief is written with AI from public news sources. Every story links to where it came from.</p>
 </footer>
+{% block scripts %}{% endblock %}
 </body>
 </html>
