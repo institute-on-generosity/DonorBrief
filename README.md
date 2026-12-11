@@ -2,7 +2,7 @@
 
 Weekly AI-generated philanthropic intelligence briefing for the Institute on Generosity (IoG) and the field.
 
-Every Monday a GitHub Action gathers the past week's items from public sources, has an LLM screen and summarize them, writes the brief, and sends it through Mailchimp at 8:00am Eastern to IoG staff and everyone who signed up on [donorbrief.vercel.app](https://donorbrief.vercel.app). No one needs to approve it. To go back to staff review before sending, set `mailchimp.auto_send: false` in `config/sources.yaml`.
+Every Monday a GitHub Action gathers the past week's items from public sources, has an LLM screen and summarize them, writes the brief, and sends it through Mailchimp at 11:15am Eastern (8:15 Pacific) to IoG staff and everyone who signed up on [donorbrief.vercel.app](https://donorbrief.vercel.app). No one needs to approve it. To go back to staff review before sending, set `mailchimp.auto_send: false` in `config/sources.yaml`.
 
 ## How it works
 
@@ -17,6 +17,10 @@ Every Monday a GitHub Action gathers the past week's items from public sources, 
    - **Automatic sending** (`mailchimp.auto_send: true` in `config/sources.yaml`, on since Dec 14, 2026): DonorBrief sends the campaign itself, or schedules it for `send_at` (US Eastern) when that time is still at least 20 minutes away. If Mailchimp refuses to schedule, it sends right away. It sends only to a tag, never the whole audience, and only once Mailchimp's send checklist passes. Sample runs never send. When it can't send, the draft waits in Mailchimp and the GitHub run fails, which emails the owner. The week's history is saved first, so the second Monday run can't build and send a duplicate. With auto-send on, the email footer no longer says staff reviewed it.
 
 Links in the brief always come from the source data, never from the model: each entry cites an item id, and the code fills in that item's URL.
+
+## What starts the Monday run
+
+Vercel Cron calls `api/start-weekly-brief.js` on the `donorbrief` Vercel project every Monday at 11:15 UTC (6:15am Eastern; 7:15 in summer), which starts the **Weekly brief** workflow. GitHub's own Monday schedule stays on as a backup, but it has started runs 8–13 hours late, which is why Vercel starts it. A run builds at most one brief a week, so the second start does nothing. The function needs two Production environment variables on the Vercel project: `CRON_SECRET` (any long random string; Vercel sends it with each cron call) and `GITHUB_DISPATCH_TOKEN` (a fine-grained GitHub token for this repository only, with **Actions: Read and write**). When the token expires, create a new one and replace it in Vercel.
 
 ## Running it
 
@@ -71,7 +75,7 @@ To sync by hand: `.venv/bin/python -m donorbrief.sent` (needs `MAILCHIMP_API_KEY
 
 Weeks whose draft was never sent are listed too, marked "Draft · not sent": `.venv/bin/python -m donorbrief.previews` saves the newest DonorBrief draft of each week from Mailchimp (read-only) to `previews/<date>/`, served at `/preview/<date>/` with a draft banner and noindex. Once a week's campaign is sent, its sent copy replaces the draft on the index.
 
-The index lists one issue per week (weeks start Monday): the sent issue if there is one, otherwise that week's newest draft. It has a sign-up form (Mailchimp's hosted form, tagged `DonorBrief signup`) and links to IoG's other free tools. A second workflow, **Sync sent brief to archive**, runs Mondays at 9:37am Eastern so the sent issue shows on the site the same morning.
+The index lists one issue per week (weeks start Monday): the sent issue if there is one, otherwise that week's newest draft. It has a sign-up form (Mailchimp's hosted form, tagged `DonorBrief signup`) and links to IoG's other free tools. A second workflow, **Sync sent brief to archive**, runs Mondays at 12:07pm Eastern so the sent issue shows on the site the same morning.
 
 `site/` is plain HTML. It is live at **https://donorbrief.vercel.app**: the Vercel project `donorbrief` builds it with `vercel.json` and redeploys whenever `main` changes, including the weekly workflow's commits to `archive/`. `.vercelignore` uploads only `donorbrief/`, `archive/` and `vercel.json`, so keys, drafts and history never leave the repository.
 

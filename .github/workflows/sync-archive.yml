@@ -1,11 +1,11 @@
 name: Sync sent brief to archive
 
-# The weekly run schedules the brief for 8:00am Eastern, after the run itself ends. This copies the
+# The weekly run schedules the brief for 11:15am Eastern (8:15 Pacific), after the run itself ends. This copies the
 # sent issue into archive/ a little later the same morning, so donorbrief.vercel.app shows it on
 # Monday instead of a week later. Read-only in Mailchimp. Safe to re-run: it skips issues already saved.
 on:
   schedule:
-    - cron: "37 14 * * 1"   # Mondays 9:37am Eastern (10:37 in summer)
+    - cron: "7 17 * * 1"    # Mondays 12:07pm Eastern (1:07pm in summer), after the 11:15 Eastern send
   workflow_dispatch:
 
 concurrency:

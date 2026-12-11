@@ -9,6 +9,10 @@ on:
     - cron: "47 11 * * 1"
   workflow_dispatch:
     inputs:
+      scheduled:
+        description: "Treat as the Monday scheduled run (Vercel Cron starts it this way): builds and sends only if this week's brief wasn't built yet"
+        type: boolean
+        default: false
       dry_run:
         description: "Fetch sources only (no LLM calls)"
         type: boolean
@@ -36,7 +40,7 @@ on:
 
 # Scheduled runs wait for each other, so the second sees the first one's history commit.
 concurrency:
-  group: weekly-brief-${{ github.event_name == 'schedule' && 'scheduled' || github.run_id }}
+  group: weekly-brief-${{ (github.event_name == 'schedule' || inputs.scheduled) && 'scheduled' || github.run_id }}
   cancel-in-progress: false
 
 permissions:
@@ -90,7 +94,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CONGRESS_API_KEY: ${{ secrets.CONGRESS_API_KEY }}
           MAILCHIMP_API_KEY: ${{ !inputs.demo && secrets.MAILCHIMP_API_KEY || '' }}
-        run: python -m donorbrief ${{ github.event_name == 'schedule' && '--once-per-week' || '' }} ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.sample && '--no-send' || '' }}
+        run: python -m donorbrief ${{ (github.event_name == 'schedule' || inputs.scheduled) && '--once-per-week' || '' }} ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.sample && '--no-send' || '' }}
 
       - name: Save history and archive
         if: success() && !inputs.dry_run && !inputs.sample && !inputs.demo && !inputs.mailchimp_check

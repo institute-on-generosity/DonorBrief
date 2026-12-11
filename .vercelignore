@@ -1,7 +1,9 @@
-# The public archive site (vercel.json) is built from the sent briefs only. Upload nothing else:
+# The public archive site (vercel.json) is built from the sent briefs only, plus api/ (the Monday cron that
+# starts the GitHub workflow). Upload nothing else:
 # in particular never .env (API keys), drafts/ or history/.
 /*
 !/donorbrief
 !/archive
 !/previews
 !/vercel.json
+!/api
