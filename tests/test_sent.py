@@ -109,3 +109,10 @@ def test_sent_stories_missing_from_history_are_still_marked_covered(tmp_path):
         sent.sync(KEY, client, tmp_path / "archive", hist)
     weeks = history.load_recent(hist, before="2026-11-23")
     assert {known.id, unsaved.id} <= history.covered_ids(weeks)
+
+
+def test_givewiki_lookup_links_are_not_counted_as_stories():
+    html = ('<!-- donorbrief:news --><a href="https://example.org/story">Story</a> '
+            'Look up on GiveWiki: <a href="https://givewiki.vercel.app/?question=Gates+Foundation">Gates Foundation</a>'
+            '<!-- /donorbrief:news -->')
+    assert sent.story_links(html) == ["https://example.org/story"]

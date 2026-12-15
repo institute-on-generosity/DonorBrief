@@ -105,6 +105,7 @@
     <h3><a href="{{ e.url }}">{{ e.headline }}</a></h3>
     <p>{{ e.body }}</p>
     <a class="src" href="{{ e.url }}">{{ e.source }} &rarr;</a>
+    {% if e.lookups %}<p class="meta">Look up on GiveWiki: {% for o in e.lookups %}<a href="{{ o.url }}">{{ o.name }}</a>{% if not loop.last %} &middot; {% endif %}{% endfor %}</p>{% endif %}
   </article>
   {% endfor %}
   {% endfor %}

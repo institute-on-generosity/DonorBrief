@@ -37,7 +37,7 @@ CAMPAIGN_FIELDS = ("campaigns.id,campaigns.send_time,campaigns.settings.title,ca
 NEWS = re.compile(r"<!--\s*donorbrief:news\s*-->(.*?)<!--\s*/donorbrief:news\s*-->", re.S)
 FOOTER = re.compile(r"<!--\s*donorbrief:mailchimp-footer\s*-->.*?<!--\s*/donorbrief:mailchimp-footer\s*-->", re.S)
 HREF = re.compile(r'href="(https?://[^"]+)"')
-NOT_STORIES = ("fonts.googleapis.com", "mailchimp.com", "list-manage.com", "instituteongenerosity.org")
+NOT_STORIES = ("fonts.googleapis.com", "mailchimp.com", "list-manage.com", "instituteongenerosity.org", "givewiki.vercel.app")
 
 
 def story_links(html: str) -> list[str]:

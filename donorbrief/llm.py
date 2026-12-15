@@ -43,6 +43,10 @@ class BriefEntry(BaseModel):
     headline: str
     body: str = Field(description="Stories behind a takeaway: about 60-80 words of plain context. All others: one sentence. Name the source in the text.")
     why_it_matters: str = Field(description="Stories behind a takeaway only: one sentence on what it means for funders and nonprofits, ONLY if there is a real implication. Otherwise empty.")
+    organizations: list[str] = Field(default_factory=list, description=(
+        "Up to 2 US nonprofits or private foundations this story is mainly about, written exactly as they appear "
+        "in the headline or body (readers get a link to look each one up on GiveWiki). Leave out government "
+        "agencies, companies, news outlets and the source. Empty if none."))
 
 
 class BriefSection(BaseModel):

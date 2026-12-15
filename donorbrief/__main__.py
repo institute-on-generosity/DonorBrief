@@ -10,6 +10,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
+from urllib.parse import quote_plus
 
 import yaml
 from jinja2 import Environment, FileSystemLoader
@@ -135,6 +136,25 @@ MIN_TREND_STORIES = 3
 MIN_TREND_WEEKS = 2
 
 
+GIVEWIKI = "https://givewiki.vercel.app/?question="
+
+
+def givewiki_lookups(e: llm.BriefEntry, source: str = "") -> list[dict]:
+    """GiveWiki links for the nonprofits a story is about. Only names that appear word for word in the story
+    are kept (never one the model made up), at most two, and never the story's own source."""
+    text = f"{e.headline} {e.body}".lower()
+    out, seen = [], set()
+    for name in e.organizations:
+        name = " ".join(name.split()).strip(" .,;:")
+        if len(name) < 4 or name.lower() in seen or name.lower() not in text or name.lower() == source.lower():
+            continue
+        seen.add(name.lower())
+        out.append({"name": name, "url": GIVEWIKI + quote_plus(name)})
+        if len(out) == 2:
+            break
+    return out
+
+
 def render(brief: llm.Brief, sections: list[dict], items, past_weeks: list[dict], week: str, week_of: str) -> dict:
     """Everything a reader sees, with links filled in from source data, never from the model.
 
@@ -167,7 +187,8 @@ def render(brief: llm.Brief, sections: list[dict], items, past_weeks: list[dict]
             placed.add(e.id)
             entries.append({"id": e.id, "anchor": f"story-{len(placed)}", "headline": e.headline, "body": e.body,
                             "body_parts": link_source(e.body, item.source_name), "why_it_matters": e.why_it_matters.strip(),
-                            "url": item.url, "source": item.source_name, "takeaways": []})
+                            "url": item.url, "source": item.source_name, "takeaways": [],
+                            "lookups": givewiki_lookups(e, item.source_name)})
         if entries:
             meta = titles.get(sec.section_id, {})
             rendered_sections.append({"id": sec.section_id, "title": meta.get("title", sec.section_id),
@@ -254,7 +275,9 @@ def to_markdown(r: dict, failed=()) -> str:
             else:
                 text = f"{e['body']} _([{e['source']}]({e['url']}))_"
             why = f" _Why it matters:_ {e['why_it_matters']}" if e.get("why_it_matters") else ""
-            md += [f"- **{e['headline']}** {text}{why}"]
+            look = (" Look up on GiveWiki: " + ", ".join(f"[{o['name']}]({o['url']})" for o in e["lookups"])
+                    if e.get("lookups") else "")
+            md += [f"- **{e['headline']}** {text}{why}{look}"]
         md += [""]
     if r["trends"]:
         md += ["---", "", "## Looking ahead: what's building", ""]

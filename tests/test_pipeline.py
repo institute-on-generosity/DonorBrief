@@ -494,3 +494,16 @@ def test_core_iog_themes_get_a_small_ranking_nudge_only():
     a[0] = mk(big, 8, [])   # one point apart: the IoG theme wins the tie
     picked = [i.title for i, _ in llm.pick_top([big, every, weak], a, min_relevance=6, limit=3, topics=topics)]
     assert picked == ["More first-time givers", "Billionaire gift"]
+
+
+def test_givewiki_lookups_keep_only_named_organizations():
+    e = llm.BriefEntry(
+        id="x", headline="Gates Foundation pledges $1 billion", why_it_matters="",
+        body="The Gates Foundation and Feeding America announced a plan, the Chronicle of Philanthropy reports.",
+        organizations=["Gates Foundation", "Made Up Charity", "Feeding America.", "gates foundation", "Ford Foundation",
+                       "Chronicle of Philanthropy"],
+    )
+    out = main.givewiki_lookups(e, source="Chronicle of Philanthropy")
+    assert [o["name"] for o in out] == ["Gates Foundation", "Feeding America"]
+    assert out[0]["url"] == "https://givewiki.vercel.app/?question=Gates+Foundation"
+    assert main.givewiki_lookups(llm.BriefEntry(id="y", headline="h", body="b", why_it_matters="")) == []
