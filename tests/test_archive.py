@@ -31,7 +31,7 @@ def test_index_lists_one_brief_per_week_preferring_the_sent_one(tmp_path, monkey
     assert index.count("Week of") == 2 and "Week of December 7, 2026" in index and "Week of November 30, 2026" in index
     assert "Next week sent" in index and "Next week draft" not in index
     assert "Wednesday redo" in index and "Monday draft" not in index
-    assert 'name="tags" value="838"' in index and "nombot.vercel.app" in index
+    assert 'name="tags" value="838"' in index and "givewiki.vercel.app" in index
     assert (tmp_path / "site" / "preview" / "2026-11-30" / "index.html").exists()   # its page still works
 
 

@@ -32,8 +32,8 @@ SIGNUP = {
 IOG_TOOLS = [
     {"name": "Open Giving Partner", "url": "https://open-philanthropy-advisor.vercel.app",
      "about": "Talk through your giving and leave with a plan."},
-    {"name": "PhilWiki", "url": "https://nombot.vercel.app/", "about": "Search US nonprofits and ask questions about them in plain language."},
-    {"name": "Philanthropy Map", "url": "https://philanthromap.vercel.app/", "about": "See where foundation grants go, county by county."},
+    {"name": "GiveWiki", "url": "https://givewiki.vercel.app/", "about": "Search US nonprofits and ask questions about them in plain language."},
+    {"name": "PhilanthroMap", "url": "https://philanthromap.vercel.app/", "about": "See where foundation grants go, county by county."},
 ]
 
 
