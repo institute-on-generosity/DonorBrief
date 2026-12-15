@@ -8,6 +8,10 @@
     {
       "path": "/api/start-weekly-brief",
       "schedule": "15 11 * * 1"
+    },
+    {
+      "path": "/api/start-sync-archive",
+      "schedule": "7 17 * * 1"
     }
   ]
 }

@@ -6,6 +6,7 @@ name: Sync sent brief to archive
 on:
   schedule:
     - cron: "7 17 * * 1"    # Mondays 12:07pm Eastern (1:07pm in summer), after the 11:15 Eastern send
+    # Vercel Cron (api/start-sync-archive.js) starts this at the same time; GitHub's schedule is the backup.
   workflow_dispatch:
 
 concurrency:
