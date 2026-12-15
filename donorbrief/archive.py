@@ -30,7 +30,7 @@ SIGNUP = {
 
 # Other free tools from the Institute on Generosity, linked in the site footer.
 IOG_TOOLS = [
-    {"name": "Open Philanthropy Advisor", "url": "https://open-philanthropy-advisor.vercel.app",
+    {"name": "Open Giving Partner", "url": "https://open-philanthropy-advisor.vercel.app",
      "about": "Talk through your giving and leave with a plan."},
     {"name": "PhilWiki", "url": "https://nombot.vercel.app/", "about": "Search US nonprofits and ask questions about them in plain language."},
     {"name": "Philanthropy Map", "url": "https://philanthromap.vercel.app/", "about": "See where foundation grants go, county by county."},

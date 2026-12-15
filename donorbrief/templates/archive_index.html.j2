@@ -20,6 +20,8 @@
 .signup .msg { margin-top: 8px; font-size: 14.5px; font-weight: 700; }
 @media (max-width: 600px) { .signup .row { flex-direction: column; } }
 .empty { padding: 40px 0; color: var(--quiet); }
+.tag-beta { background: var(--white); color: var(--black); border: 1px solid var(--black); padding: 3px 7px; }
+.hero p.beta-note { margin-top: 16px; font-size: 14px; padding: 8px 12px; background: rgba(255,255,255,.55); border-left: 3px solid var(--black); }
 @media (max-width: 600px) { .list a { grid-template-columns: 1fr; gap: 6px; } .list .date { padding-top: 0; } }
 {% endblock %}
 {% block scripts %}
@@ -54,9 +56,10 @@
 {% block content %}
 <section class="hero">
   <div class="wrap">
-    <span class="tag">Archive</span>
+    <span class="tag">Archive</span> <span class="tag tag-beta">Beta</span>
     <h1>DonorBrief</h1>
     <p>A short weekly email on what changed in giving, nonprofits and generosity research. From the Institute on Generosity. Free.</p>
+    <p class="beta-note"><strong>Beta:</strong> DonorBrief is still in development. It is written with AI, so check the linked sources, and expect changes as we improve it.</p>
     <form class="signup" id="subscribe" action="{{ signup.action }}" method="post" target="_blank" novalidate>
       <label for="email">Get DonorBrief every Monday</label>
       <div class="row">
